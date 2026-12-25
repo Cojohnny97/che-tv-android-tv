@@ -112,6 +112,9 @@ real TV. Taking a picture out of a real video (`FrameDecoder`) can only be tried
 **Every bug gets a test that fails without the fix.** Try that: take the fix out once and see the test fail.
 A test that also passes without the fix checks nothing.
 
+The page tests depend a little on the speed of the computer, so `run.sh` repeats a failed one up to two times. To
+see which test failed on GitHub, open the run under "Actions" while logged in.
+
 The tests use copies of the site. chetv.ru answers automated requests with an error (403), so the real site
 can only be checked on a TV or in a normal browser.
 
