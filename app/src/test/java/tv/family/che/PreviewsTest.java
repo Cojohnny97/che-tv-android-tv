@@ -10,6 +10,7 @@ import android.graphics.Paint;
 import android.graphics.Shader;
 import android.os.Looper;
 import android.os.Process;
+import android.os.SystemClock;
 import android.view.KeyEvent;
 import android.view.View;
 import android.webkit.WebView;
@@ -318,6 +319,7 @@ public class PreviewsTest {
     // ---- On the screen -------------------------------------------------------------------
 
     private WatchActivity activity;
+    private final List<String> sent = new ArrayList<>();
 
     private void idle(long ms) { Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms)); }
 
@@ -334,7 +336,7 @@ public class PreviewsTest {
         ReflectionHelpers.setField(strip, "previews", previews);
         ReflectionHelpers.setField(ReflectionHelpers.getField(activity, "bridge"), "frame",
                 new androidx.webkit.JavaScriptReplyProxy() {
-                    @Override public void postMessage(String message) { }
+                    @Override public void postMessage(String message) { sent.add(message); }
                     @Override public void postMessage(byte[] bytes) { }
                 });
         onState(state(ID, 200, 260, SECONDS));
@@ -394,6 +396,79 @@ public class PreviewsTest {
         previews.hurry(0);
         until("all", () -> said("previews are complete"));
         assertFalse("not without the controls", isShown("filmstrip"));
+    }
+
+    /** Skips from this time with one key, pressed or held, and says where the video goes on. */
+    private double skip(double from, int code, int presses, int heldMs) throws Exception {
+        onState(state("paused", ID, from, from + 60, SECONDS));
+        idle(1500);
+        sent.clear();
+        View window = activity.getWindow().getDecorView();
+        for (int i = 0; i < presses; i++) {
+            long start = SystemClock.uptimeMillis();
+            window.dispatchKeyEvent(new KeyEvent(start, start, KeyEvent.ACTION_DOWN, code, 0));
+            for (int ms = 400, n = 1; ms <= heldMs; ms += 50, n++) {
+                idle(ms == 400 ? 400 : 50);
+                window.dispatchKeyEvent(new KeyEvent(start, start + ms, KeyEvent.ACTION_DOWN, code, n));
+            }
+            window.dispatchKeyEvent(new KeyEvent(start, start + heldMs, KeyEvent.ACTION_UP, code, 0));
+            idle(200);
+        }
+        idle(1500);
+        assertEquals("one jump: " + sent, 1, sent.stream().filter(m -> m.startsWith("seek:")).count());
+        for (String message : sent) if (message.startsWith("seek:")) return Double.parseDouble(message.substring(5));
+        return -1;
+    }
+
+    /** The video went on up to five seconds away from the picture that was shown. */
+    @Test public void goesOnAtThePictureThatWasShown() throws Exception {
+        open();
+        previews.found(ID, address);
+        onState(state(ID, 200, 260, SECONDS));
+        until("all", () -> said("previews are complete"));
+        int right = KeyEvent.KEYCODE_DPAD_RIGHT, left = KeyEvent.KEYCODE_DPAD_LEFT;
+        // A moment after the start of the picture, so that it is surely the one seen first.
+        assertEquals(210.1, skip(203.7, right, 1, 0), 0.01);
+        assertEquals("then exactly ten seconds each", 230.1, skip(203.7, right, 3, 0), 0.01);
+        assertEquals(190.1, skip(203.7, left, 1, 0), 0.01);
+        assertEquals(170.1, skip(203.7, left, 3, 0), 0.01);
+        for (double from = 100; from < 120; from += 0.7) {
+            double to = skip(from, right, 1, 0), back = skip(from, left, 1, 0);
+            assertEquals("from " + from, 0.1, to % 10, 0.01);
+            assertEquals("from " + from, 0.1, back % 10, 0.01);
+            assertTrue(from + " to " + to, to - from >= 5 && to - from <= 15.2);
+            assertTrue(from + " back to " + back, from - back >= 4.8 && from - back <= 15);
+        }
+        double held = skip(52.3, right, 1, 1500);
+        assertEquals("held", 0.1, held % 10, 0.01);
+        assertTrue("held to " + held, held > 110 && held < 260);
+        assertEquals("the beginning", 0, skip(3, left, 1, 0), 0.01);
+        assertEquals("the end", SECONDS, skip(395, right, 1, 0), 0.01);
+        assertEquals("held to the end", SECONDS, skip(300, right, 1, 4000), 0.01);
+    }
+
+    /** The list can come while an arrow is held. */
+    @Test public void noJumpWhenTheListComesWhileSkipping() throws Exception {
+        open();
+        onState(state("paused", ID, 100, 160, SECONDS));
+        View window = activity.getWindow().getDecorView();
+        int right = KeyEvent.KEYCODE_DPAD_RIGHT;
+        long start = SystemClock.uptimeMillis();
+        window.dispatchKeyEvent(new KeyEvent(start, start, KeyEvent.ACTION_DOWN, right, 0));
+        idle(400);
+        window.dispatchKeyEvent(new KeyEvent(start, start + 400, KeyEvent.ACTION_DOWN, right, 1));
+        previews.found(ID, address);
+        previews.update(state("paused", ID, 100, 160, SECONDS));
+        until("the list", () -> previews.count() == 40);
+        for (int ms = 450, n = 2; ms <= 700; ms += 50, n++) {
+            idle(50);
+            window.dispatchKeyEvent(new KeyEvent(start, start + ms, KeyEvent.ACTION_DOWN, right, n));
+        }
+        window.dispatchKeyEvent(new KeyEvent(start, start + 700, KeyEvent.ACTION_UP, right, 0));
+        idle(1500);
+        double to = Double.parseDouble(sent.get(sent.size() - 1).substring(5));
+        assertTrue("to " + to, to > 125 && to < 185);
+        assertEquals(0.1, to % 10, 0.01);
     }
 
     private void draw(String name) throws IOException {

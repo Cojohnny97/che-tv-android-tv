@@ -53,9 +53,7 @@ final class Filmstrip extends View {
 
     void hide() { setVisibility(GONE); }
 
-    private int wanted() {
-        return Math.max(0, Math.min(previews.count() - 1, Math.round(positionMs / (float) Previews.EVERY_MS)));
-    }
+    private int wanted() { return previews.number(positionMs); }
 
     @Override protected void onDraw(Canvas canvas) {
         float left = wanted() - middle;

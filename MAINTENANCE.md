@@ -123,7 +123,7 @@ Worth trying after a bigger change:
 2. OK on a video: opens in full screen and continues where it was left.
 3. OK pauses, the controls stay; OK continues, they disappear after four seconds.
 4. Left and right skip 10 seconds; held, faster and faster; also while paused. The row of pictures appears,
-   and the video goes on at the picture and the time in the middle. Try it right after the start too.
+   and the video goes on exactly at the picture and the time in the middle. Try it right after the start too.
 5. Back: hides the controls, leaves full screen, then the page, then the start screen with the same video selected.
 6. "Все шоу": arrows on the site, open a show, start an episode.
 7. Home button while a video is still loading: no sound may start.

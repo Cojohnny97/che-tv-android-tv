@@ -16,8 +16,8 @@ find problems: [MAINTENANCE.md](MAINTENANCE.md).
   video, the video is selected first, and again when another episode is started. Hold OK to switch to
   a pointer that is moved with the arrows, and back. The app remembers the choice.
 - **Full screen video:** the standard Android player controls, connected to the site's video. While
-  skipping, a row of small pictures shows where the video will go on: at the large one in the middle.
-  The video jumps as soon as the skipping stops.
+  skipping, a row of small pictures shows where the video will go on: exactly at the large one in the
+  middle. The video jumps as soon as the skipping stops.
 
 Videos shorter than 90 seconds (ads, teasers) and live streams are not put in the list.
 The pictures are the site's own previews (`Pictures.java`). Which episode is playing is found out in
@@ -34,7 +34,7 @@ The pictures are the site's own previews (`Pictures.java`). Which episode is pla
 
 | Button | On the site | While a video is full screen |
 |---|---|---|
-| Arrows | select the next object, or move the pointer | show the controls; left/right: 10 seconds back/forward, held: faster and faster, also while paused |
+| Arrows | select the next object, or move the pointer | show the controls; left/right: 10 seconds back/forward, held: faster and faster, also while paused. With pictures it goes from picture to picture, so the first press can be 5 to 15 seconds |
 | OK | click; on the video: full screen, also while it is still loading; on an episode: opens it in full screen; held: switch between objects and pointer | pause / continue, or press the selected control |
 | Back | previous page, then the start screen | hide the controls, then leave full screen |
 | Channel up/down | scroll half a page | – |

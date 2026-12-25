@@ -85,7 +85,9 @@ public final class WatchActivity extends Activity {
 
     private SharedPreferences settings;
     private boolean jumpBetweenObjects, jumpUnavailable, okPressed;
-    private long jumpSent, lastSkip, skipTo;
+    /** Where the time bar is while skipping, and where it would be if it did not go from picture to picture. */
+    private long skipTo, skipWish;
+    private long jumpSent, lastSkip;
 
     /** Where the player will be pressed as soon as it knows that this means full screen. */
     private float pressX, pressY;
@@ -282,8 +284,7 @@ public final class WatchActivity extends Activity {
             if (isDown) {
                 controls.show();
                 timeBar.requestFocus();
-                timeBar.setKeyTimeIncrement(skipStep(e));
-                timeBar.onKeyDown(code, e);
+                skip(e);
             }
             return true;
         }
@@ -309,6 +310,31 @@ public final class WatchActivity extends Activity {
     private void reveal() {
         if (!controls.isFullyVisible()) timeBar.requestFocus();
         controls.show();
+    }
+
+    /**
+     * Moves the time bar. If there are pictures, it goes from one to the next, so that the video goes on
+     * exactly with what was shown. The first press then skips 5 to 15 seconds, each further one 10.
+     */
+    private void skip(KeyEvent e) {
+        int direction = e.getKeyCode() == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1;
+        long step = skipStep(e), duration = player.getDuration();
+        long from = scrubbing ? skipTo : player.getCurrentPosition();
+        if (!scrubbing || e.getRepeatCount() == 0) skipWish = from;
+        skipWish = Math.max(0, skipWish + direction * step);
+        if (duration > 0) skipWish = Math.min(duration, skipWish);
+        if (isEpisode(lastState) && previews.isReady(lastState)) {
+            boolean limit = skipWish == 0 || skipWish == duration;
+            long to = limit ? skipWish : Math.min(duration, previews.start(skipWish));
+            if ((to - from) * direction <= 0) {
+                if (e.getRepeatCount() > 0) return; // held: not yet at the next picture
+                to = skipWish;
+            }
+            step = Math.max(1, Math.abs(to - from)); // the time bar refuses 0
+            if (!scrubbing) timeBar.setPosition(from); // it is only told now and then
+        }
+        timeBar.setKeyTimeIncrement(step);
+        timeBar.onKeyDown(e.getKeyCode(), e);
     }
 
     /**

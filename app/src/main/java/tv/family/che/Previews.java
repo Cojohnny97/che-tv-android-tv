@@ -99,6 +99,21 @@ final class Previews {
 
     int count() { return loader == null || loader.places == null ? 0 : loader.places.size(); }
 
+    /** The number of the picture that is shown for this time. */
+    int number(long positionMs) {
+        return Math.max(0, Math.min(count() - 1, Math.round(positionMs / (float) EVERY_MS)));
+    }
+
+    /**
+     * Where the video has to go on to continue with the picture that is shown for this time: a moment
+     * after it begins, or the end of the scene before could still be seen.
+     */
+    long start(long positionMs) {
+        int number = number(positionMs);
+        long planned = number * EVERY_MS, real = loader.places.get(number).timeMs;
+        return (Math.abs(real - planned) < EVERY_MS / 2 ? real : planned) + 100;
+    }
+
     /** A skip is being chosen: what is around this time is needed now. */
     void hurry(long positionMs) { if (loader != null) loader.hurry(positionMs); }
 
