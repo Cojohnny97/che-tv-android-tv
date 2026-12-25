@@ -1,7 +1,8 @@
 # Notes for Claude
 
 Android TV app that shows https://chetv.ru in a WebView with native player controls. `README.md`
-explains what it does, how to build it and how it is released. Everything seen in the app is Russian.
+explains what it does, how to build it and how it is released, `MAINTENANCE.md` how to connect to a TV,
+test on it, choose version numbers and find problems. Everything seen in the app is Russian.
 Private notes (people, the TV, decisions) are in `CLAUDE.local.md`, which is not in the repository.
 
 ## Rules

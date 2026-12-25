@@ -1,0 +1,254 @@
+# Maintaining the app
+
+How to set up a computer, connect to the TV, test, release and find problems. What the app does and why
+is in [README.md](README.md).
+
+In all commands `DEVICE` stands for the TV's name in `adb devices`.
+
+## In short
+
+1. Create a branch, change something, add a test.
+2. Run the tests (below) and push the branch. GitHub runs them again; nothing is released.
+3. Try it on a TV.
+4. Move the change to `main`. GitHub releases it, and the TVs offer the update.
+
+    ```
+    git checkout main && git merge --ff-only my-branch && git push
+    ```
+
+## Set up a computer
+
+| What | How |
+|---|---|
+| Java 21 | `brew install --cask temurin@21`, then `export JAVA_HOME=$(/usr/libexec/java_home -v 21)` |
+| Android SDK | comes with Android Studio; `export ANDROID_HOME=~/Library/Android/sdk`. Needs platform 35 and build-tools |
+| adb | is part of the SDK: `export PATH=$PATH:$ANDROID_HOME/platform-tools` |
+| Node | only for the page tests, once: `npm install --no-save --no-package-lock playwright@1.66.1 && npx playwright install chromium` |
+
+To build an app that installs over the one on the TV, two files are needed in this folder. Neither is in
+the repository, and Git ignores both:
+
+- `che-tv.jks`, the signing key
+- `keystore.properties` with the line `password=…`
+
+**Keep a copy of both in a safe place.** Without the key no update can ever be installed again: the app
+would have to be uninstalled, which deletes the list of watched videos. GitHub has the key too, but its
+secrets cannot be read back.
+
+## Connect to the TV
+
+Once, on the TV (the names differ a little from TV to TV):
+
+1. Settings, System, About: press OK seven times on "Android TV OS build". This unlocks the developer options.
+2. Settings, System, Developer options: switch on "Wireless debugging" and open it.
+3. Choose "Pair device with pairing code". On the computer, in the same network, with the address and the
+   code that the TV shows:
+
+        adb pair ADDRESS:PAIRING-PORT
+
+Then, and again whenever the connection is gone:
+
+    adb mdns services                # lists TVs with their current address and port
+    adb connect ADDRESS:PORT         # the port on the "Wireless debugging" page, not the pairing port
+    adb devices
+
+The port changes, for example when the TV restarts. The same TV can be listed twice, with its address and
+with a long name; that is why every command needs `-s DEVICE`.
+
+## Before touching a TV
+
+Someone may be watching. Look first, every time:
+
+    adb -s DEVICE exec-out screencap -p > screen.png
+    adb -s DEVICE shell dumpsys window | grep mCurrentFocus     # which app is in front
+
+- Install only with `install -r`. **Never uninstall the app or clear its data:** that deletes the list of
+  watched videos and the permission for updates.
+- A test that plays a video changes its position and its place in the list.
+
+## Install a build by hand
+
+    ./gradlew assembleRelease -Pnumber=NUMBER
+    adb -s DEVICE install -r app/build/outputs/apk/release/app-release.apk
+
+The number decides whether the TV will later take the real release:
+
+- **Small change:** use the number that is on the TV, for 2.3.2 that is `-Pnumber=2`. Android accepts the
+  same number again, and the next release is newer.
+- **Bigger change:** raise the version on the branch (see "Version numbers"). A build without a number is
+  then newer than the app on the TV and older than the release that follows.
+
+Do not use the number of the *next* release: the app would take the test build for that release and not
+offer it. Android refuses lower numbers than the installed one.
+
+    adb -s DEVICE shell dumpsys package tv.family.che | grep -E 'versionName|versionCode'
+
+Once per TV, so that the app may install its own updates:
+
+    adb -s DEVICE shell appops set tv.family.che REQUEST_INSTALL_PACKAGES allow
+
+## Tests
+
+    ./gradlew testDebugUnitTest      # the app, about 20 seconds
+    tests/pages/run.sh               # the scripts in the page, in Chromium
+
+One test class: `./gradlew testDebugUnitTest --tests '*HeroTest*'`. `HomeTest` also draws the start screen
+to `app/build/test-pictures/`; rounded corners are only visible on a real TV.
+
+| Test | Checks |
+|---|---|
+| `HomeTest` | moving through the start screen with the arrows, everything selected is fully visible |
+| `HeroTest` | the large picture and its texts follow the selection |
+| `OrderTest` | order of shows and episodes, names of the shows |
+| `KeysTest` | the remote control in full screen, skipping, controls |
+| `WatchTest` | opening videos, full screen, what gets into the list |
+| `AwayTest` | leaving the app while a video loads or plays |
+| `LateTest` | the site's pictures wait until the video runs |
+| `UpdateTest` | finding and installing updates, the start test |
+| `tests/pages/*.js` | the scripts in `app/src/main/assets`, on copies of the site's pages in `tests/pages/web` |
+
+**Every bug gets a test that fails without the fix.** Try that: take the fix out once and see the test fail.
+A test that also passes without the fix checks nothing.
+
+The tests use copies of the site. chetv.ru answers automated requests with an error (403), so the real site
+can only be checked on a TV or in a normal browser.
+
+### On the TV
+
+Worth trying after a bigger change:
+
+1. Start screen: arrows in all directions, the large picture follows.
+2. OK on a video: opens in full screen and continues where it was left.
+3. OK pauses, the controls stay; OK continues, they disappear after four seconds.
+4. Left and right skip 10 seconds; held, faster and faster.
+5. Back: hides the controls, leaves full screen, then the page, then the start screen with the same video selected.
+6. "Все шоу": arrows on the site, open a show, start an episode.
+7. Home button while a video is still loading: no sound may start.
+
+Keys can be sent from the computer, but only as single presses. Holding an arrow for some seconds needs the
+real remote.
+
+    adb -s DEVICE shell input keyevent KEYCODE_DPAD_RIGHT       # also _LEFT _UP _DOWN _CENTER, KEYCODE_BACK
+
+### Measure
+
+    # how long a video takes to start: see "Start test" in README.md
+    # is the start screen smooth: reset, press some arrows, then read "Janky frames"
+    adb -s DEVICE shell dumpsys gfxinfo tv.family.che reset
+    adb -s DEVICE shell dumpsys gfxinfo tv.family.che | grep -E 'Total frames|Janky|percentile'
+    adb -s DEVICE shell dumpsys meminfo tv.family.che | grep 'TOTAL PSS'
+
+For comparison, version 2.3 on a "Smart TV Pro" (Android 14): 3 % janky frames, 60 to 90 MB, start screen
+visible after 0.9 seconds.
+
+## Release
+
+Every push to `main` is a release, except if only `*.md` files changed. How it works, the text for the
+question on the TV (`TV: …`) and the two secrets are described in [README.md](README.md#releasing-a-new-version).
+
+The `TV:` line has to be in the last paragraph of the commit message, together with lines like
+`Co-Authored-By:`. All such lines since the last version are shown.
+
+After the push, check that the run under "Actions" is green and that the new version is under "Releases".
+Then on a TV: the app asks at most every six hours. To make it ask at once, close and open it:
+
+    adb -s DEVICE shell am force-stop tv.family.che
+
+### Version numbers
+
+`app/build.gradle` has `versionCode 200 + number` and `versionName "2.3.$number"`. The number is that of the
+release run on GitHub and goes up by itself. Failed runs count too, so there can be gaps.
+
+For a bigger step raise both, for example to `300 + number` and `"2.4.$number"`. The number does not start
+again. `versionCode` must never become smaller, or Android refuses the update.
+
+Do not rename `release.yml`: the numbers would start again at 1.
+
+### A bad version was released
+
+Installed apps cannot go back to a lower version. Undo the change and release that as a new one:
+
+    git revert COMMIT && git push
+
+Until that is out, delete the bad release on GitHub, so that no more TVs are offered it.
+
+## Something does not work
+
+First the app's own report. It begins anew each time the site is opened, so fetch it right after the problem:
+
+    adb -s DEVICE pull /sdcard/Android/data/tv.family.che/files/report.txt
+    adb -s DEVICE logcat -d -b crash | tail -50
+
+It contains the addresses of the videos. Do not publish it, and replace them before using parts as test data.
+
+| Problem | Likely reason |
+|---|---|
+| TV is not in `adb devices` | the port has changed, see "Connect to the TV" |
+| `INSTALL_FAILED_VERSION_DOWNGRADE` | the build has a lower number than the installed app |
+| `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | signed with another key. Do not uninstall; find the right key |
+| No question about an update | asked less than six hours ago; or "Позже" was chosen, then there is only the button; or the release failed; or a test build with the same or a higher version is installed |
+| The TV leads to its settings when updating | the permission is missing, see "Install a build by hand" |
+| Release run fails at "Get the signing key" | the two secrets are missing |
+| Release run fails at "Check the signature" | the secret contains another key |
+| The arrows do nothing useful on the site | the site was rebuilt: `nav.js`. Hold OK to use the pointer meanwhile |
+| No native controls in full screen | `player.js` no longer finds the video |
+| Videos are missing from the list, or have wrong names | `episodes.js`, or the title bar in `player.js` |
+| Only 720p | `quality.js`; the report has lines with "qualities" and "picture is" |
+| Ads or banners appear | add the network to `AdBlocker.java` |
+
+### When the site has changed
+
+The app depends on these parts of the site:
+
+- A show has one page, `chetv.ru/show/…`. The player is a frame from `odysseus.ctc.ru/player/PROJECT/VIDEO`;
+  these two numbers identify an episode in the list.
+- The player is based on hls.js. It loads `master.m3u8` with four versions, 640x360 to 1920x1080.
+- The player's title bar contains the show and the episode.
+- The preview pictures of the episodes are on the page, under `uploads/video/preview_picture/`.
+
+The report contains an outline of the page and of the player. Change the copy in `tests/pages/web` first, so
+that a test fails, then the script.
+
+## Where is what
+
+| File | Task |
+|---|---|
+| `HomeActivity`, `Hero` | start screen, and the large picture on it |
+| `WatchActivity` | the website, the remote control, full screen, the list |
+| `PlayerBridge`, `WebPlayer` | connect the site's video with Android's player controls |
+| `CursorLayout` | the pointer |
+| `History`, `Pictures`, `Download` | watched videos and their pictures |
+| `Updater` | updates from GitHub |
+| `AdBlocker`, `LatePictures` | leave requests out, or answer them later |
+| `Report`, `StartTest` | finding problems, measuring |
+
+In `app/src/main/assets`, added to every page before the site's own scripts:
+
+| File | Task |
+|---|---|
+| `player.js` | reports what the video does, carries out commands, full screen |
+| `nav.js` | arrows jump from object to object |
+| `episodes.js` | which episode is playing, opening a certain one |
+| `quality.js` | best picture quality |
+| `pictures.js` | loads the pictures that were kept back |
+| `layout.js` | lays the page out as on a notebook |
+
+The way of a key press in full screen: `WatchActivity.playerKey` → the Android controls → `WebPlayer` →
+`PlayerBridge.send` → `player.js` → the site's `<video>`. The state comes back about once per second.
+
+### Easy to get wrong
+
+- The player is in a frame of another site. The page cannot look into it, so the scripts run in every frame
+  and report to the app separately.
+- Browsers only allow full screen after a real press. The app therefore really presses the player.
+- The site remembers the position in an episode itself. The app only jumps if the site starts at 0.
+- Removing the selected view makes Android select another one for a moment, which looks like a choice.
+- The TV has little memory. Large pictures are released when a video opens.
+
+## Keep up to date
+
+- Libraries: `app/build.gradle` (media3, webkit) and `build.gradle` (Android plugin). Gradle itself:
+  `./gradlew wrapper --gradle-version …`. After an update run all tests and try the list "On the TV".
+- The actions in `.github/workflows` are fixed to a commit; the comment behind it names the version.
+- `compileSdk` and `targetSdk` are 35. Raising `targetSdk` can change how Android behaves. The app is not in
+  the Play Store, so nothing forces that step.

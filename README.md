@@ -4,7 +4,8 @@ A small private Android TV app. It opens https://chetv.ru/show and makes the sit
 TV remote. No notebook, no HDMI cable, no casting: the TV streams directly.
 
 This is an unofficial app for family use. It is not connected with the website or its owners.
-The newest version is under [Releases](../../releases).
+The newest version is under [Releases](../../releases). How to work on the app, connect to a TV, test and
+find problems: [MAINTENANCE.md](MAINTENANCE.md).
 
 - **Start screen:** open the shows, or continue one of the last 60 watched videos. Each show has a
   row with its episodes, the one watched last on the left. The selected video is shown large above
