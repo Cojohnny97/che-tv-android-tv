@@ -38,5 +38,7 @@ public class KeysTest {
     pos = 100; state(); key(KeyEvent.KEYCODE_DPAD_RIGHT); assertEquals("right after opening, sent " + sent, 110, last(), 1.5);
     idle(9000); key(KeyEvent.KEYCODE_DPAD_CENTER); assertTrue("sent " + sent, only("pause")); idle(3000); pos = 100; state();
     key(KeyEvent.KEYCODE_DPAD_LEFT); assertEquals("while paused, sent " + sent, 90, last(), 1.5); key(KeyEvent.KEYCODE_DPAD_CENTER); assertTrue("OK still continues, sent " + sent, only("play")); }
+  /** While the controls fade out, Android selects the settings. The arrows were stuck there after a pause. */
+  @Test public void skipAfterPausingWhileControlsFadeOut() throws Exception { for (int ms = 3800; ms < 7600; ms += 400) { playing = true; pos = 100; state(); idle(9000); key(KeyEvent.KEYCODE_DPAD_UP); idle(ms - 1500); key(KeyEvent.KEYCODE_DPAD_CENTER); assertTrue("after " + ms + " sent " + sent, only("pause")); pos = 100; state(); key(KeyEvent.KEYCODE_DPAD_RIGHT); assertEquals("after " + ms + ", selected " + name(focus()) + ", sent " + sent, 110, last(), 1.5); } }
   @Test public void sameTimeTwiceDoesNotCrash() throws Exception { idle(9000); View d = a.getWindow().getDecorView(); d.dispatchKeyEvent(new KeyEvent(5000, 5000, 0, 22, 0)); d.dispatchKeyEvent(new KeyEvent(5000, 5400, 0, 22, 1)); d.dispatchKeyEvent(new KeyEvent(5000, 5400, 0, 22, 2)); d.dispatchKeyEvent(new KeyEvent(5000, 5450, 1, 22, 0)); idle(1500); assertTrue(last() > 105); }
 }

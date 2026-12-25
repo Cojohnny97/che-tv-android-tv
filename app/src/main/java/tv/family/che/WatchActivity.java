@@ -85,7 +85,7 @@ public final class WatchActivity extends Activity {
 
     private SharedPreferences settings;
     private boolean jumpBetweenObjects, jumpUnavailable, okPressed;
-    private long jumpSent, lastSkip;
+    private long jumpSent, lastSkip, skipTo;
 
     /** Where the player will be pressed as soon as it knows that this means full screen. */
     private float pressX, pressY;
@@ -145,7 +145,7 @@ public final class WatchActivity extends Activity {
             }
         });
         centerControls = controls.findViewById(androidx.media3.ui.R.id.exo_center_controls);
-        previews = new Previews(FrameDecoder::new, report::add, () -> filmstrip.invalidate());
+        previews = new Previews(FrameDecoder::new, report::add, this::onPreviews);
         filmstrip = new Filmstrip(this, previews);
         controls.hideImmediately();
 
@@ -288,7 +288,7 @@ public final class WatchActivity extends Activity {
             return true;
         }
         if (!controls.isFullyVisible()) {
-            if (isDown) controls.show();
+            if (isDown) reveal();
             return true;
         }
         if (focus != timeBar) return !isDown || controls.findViewById(androidx.media3.ui.R.id.exo_play_pause).requestFocus();
@@ -302,6 +302,12 @@ public final class WatchActivity extends Activity {
      */
     private void showControls() {
         controls.setShowTimeoutMs(player.getPlayWhenReady() ? CONTROLS_TIMEOUT_MS : 0);
+        reveal();
+    }
+
+    /** While the controls fade out, Android selects a button that is still there, the settings. */
+    private void reveal() {
+        if (!controls.isFullyVisible()) timeBar.requestFocus();
         controls.show();
     }
 
@@ -317,8 +323,15 @@ public final class WatchActivity extends Activity {
         return Math.max(1, (long) (Math.min(300, 40 + 60 * held) * since)); // the time bar refuses 0
     }
 
+    /** There is a list or another picture. The first skip can come before the list. */
+    private void onPreviews() {
+        if (scrubbing && controls.isVisible() && filmstrip.getVisibility() != View.VISIBLE) showPreviews(skipTo);
+        filmstrip.invalidate();
+    }
+
     /** Shows where the skip leads. Without pictures the time bar has to do, as before. */
     private void showPreviews(long position) {
+        skipTo = position;
         if (!isEpisode(lastState)) return;
         previews.update(lastState);
         previews.hurry(position);

@@ -25,7 +25,12 @@ final class Previews {
     private static final long AHEAD_MS = 15_000;
     /** Between two pictures, so that the video gets most of the TV's slow processor. */
     static long pauseMs = 150;
-    private static final int MAX_FAILURES = 5, MAX_LIST_BYTES = 8_000_000, MAX_PICTURE_BYTES = 1_000_000;
+    /** After an error, before trying again; each further one doubles it. */
+    static long retryMs = 1000;
+    private static final long MAX_RETRY_MS = 30_000;
+    /** In a row, about a minute and a half. A single picture is left out sooner. */
+    private static final int MAX_FAILURES = 8, MAX_TRIES = 3;
+    private static final int MAX_LIST_BYTES = 8_000_000, MAX_PICTURE_BYTES = 1_000_000;
 
     /** Makes a JPEG file out of one picture of the video. */
     interface Decoder {
@@ -76,13 +81,15 @@ final class Previews {
     /** Called about once per second while the video is on the screen. */
     void update(PlayerBridge.State state) {
         if (address == null || !state.id.equals(id)) return;
+        if (loader == null && "buffering".equals(state.name)) return; // the video is still starting
         if (loader == null || loader.stopped && !loader.complete) {
             Loader before = loader;
             loader = new Loader(address, state.durationMs, before);
             new Thread(loader, "previews").start();
         }
         long ahead = state.bufferedMs - state.positionMs;
-        loader.follow(state.positionMs, ahead >= AHEAD_MS || state.bufferedMs >= state.durationMs - 1000);
+        loader.follow(state.positionMs, ahead >= AHEAD_MS || state.bufferedMs >= state.durationMs - 1000
+                || "paused".equals(state.name));
     }
 
     /** Whether there are pictures for this video. */
@@ -112,12 +119,13 @@ final class Previews {
     void stop() { if (loader != null) loader.stop(); }
 
     private final class Loader implements Runnable {
+        private static final int LIST = -1, NONE = -2;
         private final String address;
         private final long durationMs;
         volatile List<Place> places;
         volatile byte[][] pictures;
         volatile boolean stopped, complete;
-        private boolean[] failed;
+        private int[] failed;
         private long positionMs;
         private boolean hurry, videoIsFine;
 
@@ -127,7 +135,7 @@ final class Previews {
             if (before == null || before.places == null) return;
             places = before.places;
             pictures = before.pictures;
-            failed = new boolean[pictures.length];
+            failed = new int[pictures.length];
         }
 
         synchronized void follow(long positionMs, boolean videoIsFine) {
@@ -149,16 +157,17 @@ final class Previews {
             notifyAll();
         }
 
-        /** Waits for its turn. The next one is the missing one nearest to the position; -1: none left. */
+        /** Waits for its turn. The next one is the missing one nearest to the position. */
         private synchronized int next() throws InterruptedException {
+            if (places == null) return LIST; // it is short, and without it nothing can be shown
             if (!hurry) wait(pauseMs);
             while (!stopped && !hurry && !videoIsFine) wait();
             giveWay(!hurry);
-            int best = -1;
+            int best = NONE;
             long nearest = Long.MAX_VALUE;
             for (int i = 0; i < pictures.length; i++) {
                 long distance = Math.abs(i * EVERY_MS - positionMs);
-                if (pictures[i] != null || failed[i] || distance >= nearest) continue;
+                if (pictures[i] != null || failed[i] >= MAX_TRIES || distance >= nearest) continue;
                 nearest = distance;
                 best = i;
             }
@@ -170,36 +179,49 @@ final class Previews {
             Process.setThreadPriority(yes ? Process.THREAD_PRIORITY_BACKGROUND : Process.THREAD_PRIORITY_DEFAULT);
         }
 
+        /** The connection can break for a moment. If someone is skipping, it does not wait long. */
+        private synchronized void waitAfter(int failures) throws InterruptedException {
+            long start = System.nanoTime();
+            while (!stopped) {
+                long wait = hurry ? retryMs : Math.min(MAX_RETRY_MS, retryMs << failures - 1);
+                long left = wait - (System.nanoTime() - start) / 1_000_000;
+                if (left <= 0) return;
+                wait(left);
+            }
+        }
+
         @Override public void run() {
             int failures = 0;
             giveWay(true);
             Decoder decoder = decoders.get(); // its own: the loader before may not have ended yet
             try {
-                synchronized (this) { while (!stopped && !hurry && !videoIsFine) wait(); }
-                if (!stopped && places == null) readList();
-                while (!stopped && failures < MAX_FAILURES) {
+                while (!stopped && !complete) {
                     int number = next();
                     if (stopped) break;
-                    if (number < 0) {
+                    if (number == NONE) {
                         complete = true;
                         report.accept("previews are complete: " + pictures.length);
                         break;
                     }
-                    Place place = places.get(number);
                     try {
-                        pictures[number] = decoder.jpeg(
-                                Download.part(place.address, place.from, place.length));
+                        if (number == LIST) readList();
+                        else {
+                            Place place = places.get(number);
+                            pictures[number] = decoder.jpeg(Download.part(place.address, place.from, place.length));
+                            main.post(changed);
+                        }
                         failures = 0;
-                        main.post(changed);
                     } catch (InterruptedException e) {
                         throw e;
                     } catch (Exception e) {
-                        failed[number] = true;
-                        failures++;
-                        report.accept("no preview " + number + ": " + e);
+                        if (number != LIST) failed[number]++;
+                        else if (e instanceof IllegalArgumentException) throw e; // a wrong list stays wrong
+                        complete = ++failures >= MAX_FAILURES; // not again and again
+                        report.accept((number == LIST ? "no previews" : "no preview " + number)
+                                + (complete ? ": " : " yet: ") + e);
+                        if (!complete) waitAfter(failures);
                     }
                 }
-                if (failures >= MAX_FAILURES) complete = true; // not again and again
             } catch (Exception e) {
                 complete = true;
                 report.accept("no previews: " + e);
@@ -211,14 +233,15 @@ final class Previews {
 
         private void readList() throws IOException {
             List<Place> all = parse(Download.text(address, MAX_LIST_BYTES), address);
-            if (all.isEmpty()) throw new IOException("empty list");
+            if (all.isEmpty()) throw new IllegalArgumentException("empty list");
             // Not the list of something that is shown before the video.
             long end = all.get(all.size() - 1).timeMs;
-            if (Math.abs(end - durationMs) > 30_000) throw new IOException("list is for " + end / 1000 + " s");
+            if (Math.abs(end - durationMs) > 30_000) throw new IllegalArgumentException("list is for " + end / 1000 + " s");
             List<Place> chosen = choose(all, durationMs);
-            failed = new boolean[chosen.size()];
+            failed = new int[chosen.size()];
             pictures = new byte[chosen.size()][];
             places = chosen;
+            main.post(changed);
             report.accept("previews: " + chosen.size() + " of " + all.size());
         }
     }
@@ -233,7 +256,7 @@ final class Previews {
                 lasts = Double.parseDouble(line.substring(8).split(",")[0].trim());
             } else if (line.startsWith("#EXT-X-BYTERANGE:")) {
                 String[] range = line.substring(17).trim().split("@");
-                if (range.length != 2) throw new IOException("unknown list");
+                if (range.length != 2) throw new IllegalArgumentException("unknown list");
                 length = Integer.parseInt(range[0]);
                 from = Integer.parseInt(range[1]);
             } else if (!line.isEmpty() && line.charAt(0) != '#') {

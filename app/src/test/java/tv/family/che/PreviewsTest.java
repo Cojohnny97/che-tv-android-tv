@@ -59,10 +59,13 @@ public class PreviewsTest {
     private ServerSocket server;
     private String address;
     private volatile int answer = 206;
+    /** So many connections break before there is an answer. */
+    private volatile int broken;
     private Previews previews;
 
     @Before public void serve() throws IOException {
         Previews.pauseMs = 20;
+        Previews.retryMs = 5;
         server = new ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"));
         address = "http://127.0.0.1:" + server.getLocalPort() + "/vod/iframes.m3u8";
         Thread thread = new Thread(() -> {
@@ -79,6 +82,11 @@ public class PreviewsTest {
     }
 
     private void answer(Socket socket) throws IOException {
+        if (broken > 0) {
+            broken--;
+            socket.setSoLinger(true, 0); // "Connection reset"
+            return;
+        }
         BufferedReader in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
         String path = in.readLine().split(" ")[1], range = "";
         for (String line; (line = in.readLine()) != null && !line.isEmpty(); ) {
@@ -129,7 +137,11 @@ public class PreviewsTest {
     }
 
     private static PlayerBridge.State state(String id, double at, double loaded, double lasts) throws Exception {
-        return new PlayerBridge.State(new JSONObject().put("s", "playing").put("id", id).put("t", at)
+        return state("playing", id, at, loaded, lasts);
+    }
+
+    private static PlayerBridge.State state(String name, String id, double at, double loaded, double lasts) throws Exception {
+        return new PlayerBridge.State(new JSONObject().put("s", name).put("id", id).put("t", at)
                 .put("b", loaded).put("d", lasts).put("r", 1));
     }
 
@@ -180,6 +192,7 @@ public class PreviewsTest {
         previews.update(state(ID, 200, 205, SECONDS));
         Thread.sleep(300);
         assertEquals("the video has only 5 seconds", 0, asked.size());
+        assertEquals("the short list does not have to wait", 40, previews.count());
         previews.hurry(100_000);
         until("needed now", () -> asked.size() >= 3);
         assertEquals("where the skip leads", "5000-5050", asked.get(0));
@@ -189,6 +202,17 @@ public class PreviewsTest {
         int before = asked.size();
         Thread.sleep(300);
         assertEquals("afterwards it waits again", before, asked.size());
+    }
+
+    /** Paused right after the start: nothing more is said about how much is loaded. */
+    @Test public void loadsWhilePaused() throws Exception {
+        previews.found(ID, address);
+        previews.update(state("buffering", ID, 200, 200, SECONDS));
+        Thread.sleep(100);
+        assertEquals("the video is still starting", 0, previews.count());
+        previews.update(state(ID, 200, 205, SECONDS));
+        previews.update(state("paused", ID, 201, 206, SECONDS));
+        until("all", () -> said("previews are complete: 40"));
     }
 
     @Test public void onlyForItsOwnVideo() throws Exception {
@@ -217,15 +241,30 @@ public class PreviewsTest {
         assertTrue("not everything again: " + asked.size(), asked.size() <= 41);
     }
 
+    /** On 25 December 2026 one "Connection reset" while the list was loading cost all pictures of the video. */
+    @Test public void triesAgainAfterAnError() throws Exception {
+        broken = 6; // Java itself tries again once, unnoticed
+        previews.found(ID, address);
+        previews.update(state(ID, 200, 260, SECONDS));
+        until("the list", () -> previews.count() == 40);
+        assertTrue(said("no previews yet: "));
+        until("some", () -> asked.size() >= 5);
+        answer = 503;
+        until("an error", () -> said("no preview "));
+        answer = 206;
+        until("all", () -> said("previews are complete: 40"));
+        for (int i = 0; i < 40; i++) assertNotNull("" + i, previews.get(i));
+    }
+
     @Test public void givesUp() throws Exception {
         answer = 403;
         previews.found(ID, address);
         previews.update(state(ID, 0, 60, SECONDS));
-        until("failures", () -> asked.size() >= 5);
+        until("failures", () -> asked.size() >= 8);
         Thread.sleep(200);
         previews.update(state(ID, 1, 61, SECONDS));
         Thread.sleep(200);
-        assertEquals(5, asked.size());
+        assertEquals(8, asked.size());
         assertNull(previews.get(0));
     }
 
@@ -289,7 +328,8 @@ public class PreviewsTest {
     private void open() throws Exception {
         activity = Robolectric.buildActivity(WatchActivity.class).setup().get();
         View strip = ReflectionHelpers.getField(activity, "filmstrip");
-        previews = new Previews(FakeDecoder::new, notes::add, strip::invalidate);
+        previews = new Previews(FakeDecoder::new, notes::add,
+                () -> ReflectionHelpers.callInstanceMethod(activity, "onPreviews"));
         ReflectionHelpers.setField(activity, "previews", previews);
         ReflectionHelpers.setField(strip, "previews", previews);
         ReflectionHelpers.setField(ReflectionHelpers.getField(activity, "bridge"), "frame",
@@ -340,6 +380,20 @@ public class PreviewsTest {
         press(KeyEvent.KEYCODE_BACK);
         idle(500);
         assertFalse("hidden with the controls", isShown("filmstrip"));
+    }
+
+    /** The first skip can come before the list. */
+    @Test public void appearsAsSoonAsThereIsAList() throws Exception {
+        open();
+        previews.found(ID, address);
+        broken = 4;
+        press(KeyEvent.KEYCODE_DPAD_RIGHT);
+        until("the row", () -> isShown("filmstrip"));
+        assertFalse(isShown("centerControls"));
+        press(KeyEvent.KEYCODE_BACK);
+        previews.hurry(0);
+        until("all", () -> said("previews are complete"));
+        assertFalse("not without the controls", isShown("filmstrip"));
     }
 
     private void draw(String name) throws IOException {

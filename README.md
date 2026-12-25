@@ -112,7 +112,8 @@ fast enough for. The report lists the versions and the size being shown.
 The site's video comes with a list of single pictures, one every two seconds. The app loads one for every
 ten seconds of an episode (`Previews.java`), about 4 MB in all. That takes one to two minutes, beginning with
 the ones near the current position. The video comes first: pictures are only loaded while it has at least
-15 seconds in reserve, or when someone skips. They are kept in memory only. Without them, skipping works as
+15 seconds in reserve, while it is paused, or when someone skips. After an error the app tries again. They are
+kept in memory only. Without them, skipping works as
 usual, only with the time bar.
 
 ## If something does not work

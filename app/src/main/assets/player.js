@@ -88,7 +88,7 @@
   on('volumechange', function (v) { if (!v.muted && !v.paused) started(v); });
   on('timeupdate', function (v) { if (v === current && Date.now() - lastSent > 900) report(); });
   ['pause', 'waiting', 'seeking', 'seeked', 'ended', 'durationchange', 'ratechange'].forEach(function (n) {
-    on(n, function (v) { if (v === current) report(n === 'waiting' || n === 'seeking' ? 'buffering' : null); });
+    on(n, function (v) { if (v === current) report((n === 'waiting' || n === 'seeking') && !v.paused ? 'buffering' : null); });
   });
   document.addEventListener('fullscreenchange', function () {
     if (!document.fullscreenElement) siteUi = false;

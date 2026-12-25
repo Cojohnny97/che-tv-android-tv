@@ -193,14 +193,14 @@ It contains the addresses of the videos. Do not publish it, and replace them bef
 | TV is not in `adb devices` | the port has changed, see "Connect to the TV" |
 | `INSTALL_FAILED_VERSION_DOWNGRADE` | the build has a lower number than the installed app |
 | `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | signed with another key. Do not uninstall; find the right key |
-| No question about an update | asked less than six hours ago; or "Позже" was chosen, then there is only the button; or the release failed; or a test build with the same or a higher version is installed |
+| No question about an update | asked less than six hours ago; or GitHub was asked more than 60 times in an hour from the same internet connection; or "Позже" was chosen, then there is only the button; or the release failed; or a test build with the same or a higher version is installed |
 | The TV leads to its settings when updating | the permission is missing, see "Install a build by hand" |
 | Release run fails at "Get the signing key" | the two secrets are missing |
 | Release run fails at "Check the signature" | the secret contains another key |
 | The arrows do nothing useful on the site | the site was rebuilt: `nav.js`. Hold OK to use the pointer meanwhile |
 | No native controls in full screen | `player.js` no longer finds the video |
 | Videos are missing from the list, or have wrong names | `episodes.js`, or the title bar in `player.js` |
-| No pictures while skipping | the report has lines with "previews": how many, or why not. No such line: `previews.js` did not find the list |
+| No pictures while skipping | the report has lines with "previews": how many, or why not. No such line: `previews.js` did not find the list. After an error ("yet") the app tries again |
 | Only 720p | `quality.js`; the report has lines with "qualities" and "picture is" |
 | Ads or banners appear | add the network to `AdBlocker.java` |
 
@@ -255,6 +255,7 @@ The way of a key press in full screen: `WatchActivity.playerKey` → the Android
 - Browsers only allow full screen after a real press. The app therefore really presses the player.
 - The site remembers the position in an episode itself. The app only jumps if the site starts at 0.
 - Removing the selected view makes Android select another one for a moment, which looks like a choice.
+- While the player controls fade out, Android selects the settings button, because it disappears last.
 - The TV has little memory. Large pictures are released when a video opens.
 
 ## Keep up to date
