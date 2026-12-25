@@ -1,6 +1,124 @@
-# Че ТВ
+# Че ТВ – chetv.ru on Android TV
 
-A small private, unofficial Android TV app that makes one website usable with a TV remote control.
-It is made for family use and is not connected with the website or its owners.
+A small private Android TV app. It opens https://chetv.ru/show and makes the site usable with the
+TV remote. No notebook, no HDMI cable, no casting: the TV streams directly.
 
-The app (APK) is under [Releases](../../releases). An installed app finds new versions there by itself.
+This is an unofficial app for family use. It is not connected with the website or its owners.
+The newest version is under [Releases](../../releases).
+
+- **Start screen:** open the shows, or continue one of the last 60 watched videos. Each show has a
+  row with its episodes, the one watched last on the left. A video opens in full screen where it was
+  left. Hold OK on a video to remove it. The list is stored only on the TV.
+- **Website:** the arrows jump from object to object (videos, buttons, menu). On a page with a
+  video, the video is selected first, and again when another episode is started. Hold OK to switch to
+  a pointer that is moved with the arrows, and back. The app remembers the choice.
+- **Full screen video:** the standard Android player controls, connected to the site's video.
+
+Videos shorter than 90 seconds (ads, teasers) and live streams are not put in the list.
+The pictures are the site's own previews (`Pictures.java`). Which episode is playing is found out in
+`episodes.js`: all episodes of a show share one page, so the app also remembers the player's number.
+
+## Ads
+
+- Banners from known ad networks are left out (list in `AdBlocker.java`).
+- Links that open a new window are ignored unless they lead to the site itself.
+- Ads inside the player still run. The site's own buttons stay visible during them. As soon as
+  the site offers to skip the ad, a hint appears and OK presses the site's skip button.
+
+## Remote control
+
+| Button | On the site | While a video is full screen |
+|---|---|---|
+| Arrows | select the next object, or move the pointer | show the controls; left/right: 10 seconds back/forward, held: faster and faster |
+| OK | click; on the video: full screen, also while it is still loading; on an episode: opens it in full screen; held: switch between objects and pointer | pause / continue, or press the selected control |
+| Back | previous page, then the start screen | hide the controls, then leave full screen |
+| Channel up/down | scroll half a page | – |
+| Menu | – | switch to the site's own player |
+
+The button "Плеер сайта" (top right, visible with the controls) shows the site's own player
+with the pointer, for example to choose the quality. Back returns to the native controls.
+
+## Install on the TV
+
+    adb devices
+    adb -s DEVICE-FROM-THE-LIST install -r che-tv-VERSION.apk
+
+Or put the APK on a USB stick and open it with a file manager on the TV.
+
+## Updates without a computer
+
+When the start screen opens (at most every six hours), the app asks this repository for its latest
+release. If that has a higher version number, a question appears; "Обновить" downloads and installs
+it, "Позже" leaves a button on the start screen. Android only accepts the file if it is signed with
+the same key, so nobody else can publish an update for this app.
+
+**Once per TV:** allow the app to install its updates, so that Android does not send people to the
+settings. This stays in place after updates, but has to be repeated if the app is uninstalled.
+
+    adb -s DEVICE-FROM-THE-LIST shell appops set tv.family.che REQUEST_INSTALL_PACKAGES allow
+
+## Releasing a new version
+
+**Every push to `main` is a release.** GitHub runs all tests, builds and signs the app and publishes
+it (`.github/workflows/release.yml`); the version number goes up by itself. If a test fails, nothing is
+published. Changes only in `*.md` files do not make a new version. On other branches only the tests run.
+
+A text for the question on the TV can be put at the end of a commit message, after an empty line. It is
+optional, and without it only the question itself is shown:
+
+    TV: Исправлены ошибки
+
+**Once per repository:** the signing key is not in here. Under Settings, Secrets and variables, Actions
+there have to be two secrets:
+
+| Name | Value |
+|---|---|
+| `KEYSTORE_BASE64` | the key file as text: `base64 -i che-tv.jks \| pbcopy` copies it on a Mac |
+| `KEYSTORE_PASSWORD` | its password |
+
+## Start test
+
+Measures how long the video watched last takes to start in three ways: as in version 2.0, as now,
+and without any pictures and fonts of the site. Each is measured six times without sound; it takes
+about four minutes. The list of watched videos is not changed. It can only be opened with adb:
+
+    adb -s DEVICE-FROM-THE-LIST shell am force-stop tv.family.che
+    adb -s DEVICE-FROM-THE-LIST shell am start -n tv.family.che/.StartTest
+    adb -s DEVICE-FROM-THE-LIST pull /sdcard/Android/data/tv.family.che/files/start-test.txt ~/Downloads/
+
+## Fast start
+
+Two things delayed the video (measured with the start test on the TV, 25 starts):
+
+- The site's visitor counters are left out (`TRACKERS` in `AdBlocker.java`): about 1.7 seconds.
+- A video opened from the start screen comes first, the pictures of the page follow as soon as it
+  runs, after 12 seconds, or at the first key press (`LatePictures.java`, `pictures.js`).
+
+The picture quality has no part in this: it is always the best one the connection can carry.
+
+## Picture quality
+
+The site offers versions up to 1920x1080. Its player normally takes no more than fits its size on
+the page, which gives 720p. With `quality.js` it takes the best version the internet connection is
+fast enough for. The report lists the versions and the size being shown.
+
+## If something does not work
+
+The app keeps a report of the last visit: page and request addresses without their parameters,
+and how the page around the video is built. No cookies, no typed text. Copy it to the computer:
+
+    adb -s DEVICE-FROM-THE-LIST pull /sdcard/Android/data/tv.family.che/files/report.txt ~/Downloads/
+
+## Build
+
+Open the folder in Android Studio, or run `./gradlew assembleRelease`.
+The APK is written to `app/build/outputs/apk/release/`.
+
+- Tests: `./gradlew testDebugUnitTest` for the app, `tests/pages/run.sh` for the scripts in the page
+- Start page: `START_URL` in `app/build.gradle`
+- Signing: put the key `che-tv.jks` into this folder, and next to it `keystore.properties` with the line
+  `password=…`. Git ignores both. Without them the app can be tested, but not installed as an update.
+  Keep the key: updates only install over the old app if they are signed with the same one.
+- Builds on a computer have the version 2.2.0, older than every release of 2.2 from GitHub.
+
+The page tests contain copies of hls.js and Video.js (Apache License 2.0) and Swiper (MIT License).

@@ -1,0 +1,1 @@
+<!doctype html><video id=p muted></video><script src=hls.min.js></script><script>const h=new Hls();h.on(Hls.Events.MANIFEST_PARSED,(e,d)=>window.levels=d.levels.map(l=>l.width+"x"+l.height).join());h.loadSource("master.m3u8");h.attachMedia(p)</script>

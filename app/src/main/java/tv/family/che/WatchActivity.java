@@ -1,0 +1,782 @@
+package tv.family.che;
+
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.Message;
+import android.os.SystemClock;
+import android.text.TextUtils;
+import android.text.format.DateUtils;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.PixelCopy;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowManager;
+import android.webkit.CookieManager;
+import android.webkit.PermissionRequest;
+import android.webkit.RenderProcessGoneDetail;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.annotation.OptIn;
+import androidx.media3.common.util.UnstableApi;
+import androidx.media3.ui.DefaultTimeBar;
+import androidx.media3.ui.PlayerControlView;
+import androidx.media3.ui.TimeBar;
+
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/**
+ * The website and the standard player controls for full screen videos. On the site the arrows
+ * either jump from object to object (nav.js) or move a pointer; holding OK switches.
+ */
+@OptIn(markerClass = UnstableApi.class)
+public final class WatchActivity extends Activity {
+    static final String EXTRA_URL = "url";
+
+    /** Shorter videos are ads and teasers; they are neither remembered nor resumed. */
+    private static final long MIN_DURATION_MS = 90_000;
+    private static final long MIN_POSITION_MS = 10_000;
+    private static final long SAVE_EVERY_MS = 10_000;
+    private static final long THUMBNAIL_EVERY_MS = 60_000;
+    private static final int CONTROLS_TIMEOUT_MS = 4000;
+
+    private final PlayerBridge bridge = new PlayerBridge();
+    private final WebPlayer player = new WebPlayer(bridge);
+    private History history;
+    private CursorLayout root;
+    private WebView web;
+    private PlayerControlView controls;
+    private DefaultTimeBar timeBar;
+    private View topBar;
+    private TextView title, skipHint;
+    private Report report;
+
+    private View fullscreenView;
+    private WebChromeClient.CustomViewCallback fullscreenCallback;
+    private boolean siteUi, adMode, running, scrubbing;
+    /** The app is on the screen. Otherwise no video may run. */
+    private boolean resumed;
+    private boolean skipOffered;
+    private float skipX, skipY;
+    private boolean left, right, up, down;
+
+    private SharedPreferences settings;
+    private boolean jumpBetweenObjects, jumpUnavailable, okPressed;
+    private long jumpSent, lastSkip;
+
+    /** Where the player will be pressed as soon as it knows that this means full screen. */
+    private float pressX, pressY;
+    private boolean pressPending;
+    private final Runnable pressPlayer = () -> {
+        boolean press = pressPending && fullscreenView == null;
+        pressPending = false;
+        if (press) root.press(pressX * root.getWidth(), pressY * root.getHeight());
+    };
+    /** A video was chosen: it goes to full screen by itself, unless it is still the one before. */
+    private boolean fullscreenWanted;
+    private String videoBefore;
+    private long wantedSince;
+
+    private final LatePictures pictures = new LatePictures();
+    private PlayerBridge.State lastState;
+    private History.Entry episode;
+    private String lookedUp, resumeChecked;
+    private long lastSave, lastThumbnail;
+
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        history = new History(this);
+        report = new Report(this);
+        settings = getSharedPreferences("settings", MODE_PRIVATE);
+        jumpBetweenObjects = settings.getBoolean("jump", true);
+        report.add("version " + BuildConfig.VERSION_NAME + ", Android " + Build.VERSION.RELEASE + ", " + Build.MODEL);
+        root = new CursorLayout(this);
+        root.setBackgroundColor(Color.BLACK);
+        setContentView(root);
+        createControls();
+        createWebView();
+        String url = getIntent().getStringExtra(EXTRA_URL);
+        if (url != null) pictures.hold(web);
+        web.loadUrl(url != null ? url : BuildConfig.START_URL);
+        if (url != null) wantFullscreen("");
+        if (!settings.contains("jump")) setJumping(true); // explains the keys once
+    }
+
+    private void createControls() {
+        float dp = getResources().getDisplayMetrics().density;
+        controls = new PlayerControlView(this);
+        controls.setPlayer(player);
+        controls.setShowPreviousButton(false);
+        controls.setShowNextButton(false);
+        controls.setShowTimeoutMs(CONTROLS_TIMEOUT_MS);
+        timeBar = controls.findViewById(androidx.media3.ui.R.id.exo_progress);
+        timeBar.addListener(new TimeBar.OnScrubListener() {
+            @Override public void onScrubStart(TimeBar bar, long position) { scrubbing = true; }
+            @Override public void onScrubMove(TimeBar bar, long position) { }
+            @Override public void onScrubStop(TimeBar bar, long position, boolean canceled) { scrubbing = false; }
+        });
+        controls.hideImmediately();
+
+        title = new TextView(this);
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(20);
+        title.setSingleLine();
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        Button sitePlayer = new Button(this);
+        sitePlayer.setText(R.string.site_player);
+        sitePlayer.setAllCaps(false);
+        sitePlayer.setOnClickListener(v -> setSiteUi(true));
+
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding((int) (48 * dp), (int) (24 * dp), (int) (48 * dp), (int) (24 * dp));
+        bar.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[] { 0xAA000000, 0x00000000 }));
+        bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        bar.addView(sitePlayer);
+        bar.setVisibility(View.GONE);
+        topBar = bar;
+        controls.addVisibilityListener(visibility -> topBar.setVisibility(visibility));
+
+        skipHint = new TextView(this);
+        skipHint.setText(R.string.skip_hint);
+        skipHint.setTextColor(Color.WHITE);
+        skipHint.setTextSize(20);
+        skipHint.setPadding((int) (20 * dp), (int) (10 * dp), (int) (20 * dp), (int) (10 * dp));
+        skipHint.setBackgroundColor(0xCC000000);
+        skipHint.setVisibility(View.GONE);
+        FrameLayout.LayoutParams bottom = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        bottom.bottomMargin = (int) (40 * dp);
+
+        root.addView(controls, new FrameLayout.LayoutParams(-1, -1));
+        root.addView(skipHint, bottom);
+        root.addView(topBar, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    static void configure(WebView web) {
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        s.setUseWideViewPort(true);
+        s.setLoadWithOverviewMode(true);
+        // Embedded players keep their session in third-party cookies.
+        CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
+    }
+
+    private void createWebView() {
+        web = new WebView(this);
+        web.setBackgroundColor(Color.BLACK);
+        root.addView(web, 0, new FrameLayout.LayoutParams(-1, -1));
+        root.setTarget(web);
+
+        configure(web);
+        web.getSettings().setSupportMultipleWindows(true); // see onCreateWindow
+
+        web.setWebViewClient(new Pages());
+        web.setWebChromeClient(new Chrome());
+        bridge.reset();
+        bridge.attach(web, new PlayerBridge.Listener() {
+            @Override public void onState(PlayerBridge.State state) { onVideoState(state); }
+            @Override public void onSkip(boolean offered, float x, float y) {
+                skipOffered = offered;
+                skipX = x;
+                skipY = y;
+                updateAdMode();
+            }
+            @Override public void onReady() { pressPlayer.run(); }
+            @Override public void onNote(String note) { report.add(note); }
+        });
+    }
+
+    // ---- Remote control ------------------------------------------------------------------
+
+    /** The native controls are in charge: a video is full screen and reports its state. */
+    private boolean nativeControls() {
+        return fullscreenView != null && bridge.hasVideo() && !siteUi && !adMode;
+    }
+
+    @Override public boolean dispatchKeyEvent(KeyEvent e) {
+        return nativeControls() ? playerKey(e) : pageKey(e);
+    }
+
+    private boolean playerKey(KeyEvent e) {
+        int code = e.getKeyCode();
+        boolean isDown = e.getAction() == KeyEvent.ACTION_DOWN;
+        if (code == KeyEvent.KEYCODE_BACK) {
+            if (!isDown && !e.isCanceled()) {
+                if (controls.isVisible() && running) controls.hide(); else leaveFullscreen();
+            }
+            return true;
+        }
+        if (code == KeyEvent.KEYCODE_MENU) {
+            if (!isDown) setSiteUi(true);
+            return true;
+        }
+        if (controls.dispatchMediaKeyEvent(e)) {
+            showControls();
+            return true;
+        }
+        boolean ok = code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER;
+        boolean sideways = code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT;
+        boolean vertical = code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN;
+        if (!ok && !sideways && !vertical) return super.dispatchKeyEvent(e);
+
+        // OK pauses and the side arrows seek, wherever the focus is, except on another button.
+        View focus = root.findFocus();
+        boolean onButton = controls.isFullyVisible() && focus != timeBar
+                && (isInside(focus, controls) || isInside(focus, topBar));
+        if (onButton || ok && scrubbing) {
+            boolean handled = super.dispatchKeyEvent(e);
+            if (nativeControls()) showControls(); // restart the auto-hide timer
+            return handled;
+        }
+        if (ok) {
+            if (isDown && e.getRepeatCount() == 0) {
+                if (player.getPlayWhenReady()) player.pause(); else player.play();
+                showControls();
+            }
+            return true;
+        }
+        if (sideways) {
+            if (isDown) {
+                controls.show();
+                timeBar.requestFocus();
+                timeBar.setKeyTimeIncrement(skipStep(e));
+                timeBar.onKeyDown(code, e);
+            }
+            return true;
+        }
+        if (!controls.isFullyVisible()) {
+            if (isDown) controls.show();
+            return true;
+        }
+        if (focus != timeBar) return !isDown || controls.findViewById(androidx.media3.ui.R.id.exo_play_pause).requestFocus();
+        controls.show();
+        return super.dispatchKeyEvent(e);
+    }
+
+    /**
+     * While paused the controls stay on the screen. That has to be set before they appear: until they
+     * are fully visible, a change would come too late for the timer that hides them.
+     */
+    private void showControls() {
+        controls.setShowTimeoutMs(player.getPlayWhenReady() ? CONTROLS_TIMEOUT_MS : 0);
+        controls.show();
+    }
+
+    /**
+     * A press skips 10 seconds. While the key is held it gets faster, from about one minute of video
+     * per second to five, no matter how often the remote control repeats the key.
+     */
+    private long skipStep(KeyEvent e) {
+        long since = Math.min(250, e.getEventTime() - lastSkip);
+        lastSkip = e.getEventTime();
+        if (e.getRepeatCount() == 0) return WebPlayer.SEEK_MS;
+        float held = (e.getEventTime() - e.getDownTime()) / 1000f;
+        return Math.max(1, (long) (Math.min(300, 40 + 60 * held) * since)); // the time bar refuses 0
+    }
+
+    private static boolean isInside(View view, View parent) {
+        for (Object v = view; v instanceof View; v = ((View) v).getParent()) if (v == parent) return true;
+        return false;
+    }
+
+    private boolean pageKey(KeyEvent e) {
+        boolean isDown = e.getAction() == KeyEvent.ACTION_DOWN;
+        boolean first = isDown && e.getRepeatCount() == 0;
+        if (first) {
+            fullscreenWanted = false; // the person has something else in mind
+            pictures.load();
+        }
+        switch (e.getKeyCode()) {
+            case KeyEvent.KEYCODE_DPAD_LEFT:
+                if (jumping()) return jump("left", isDown);
+                left = isDown; return move();
+            case KeyEvent.KEYCODE_DPAD_RIGHT:
+                if (jumping()) return jump("right", isDown);
+                right = isDown; return move();
+            case KeyEvent.KEYCODE_DPAD_UP:
+                if (jumping()) return jump("up", isDown);
+                up = isDown; return move();
+            case KeyEvent.KEYCODE_DPAD_DOWN:
+                if (jumping()) return jump("down", isDown);
+                down = isDown; return move();
+            case KeyEvent.KEYCODE_DPAD_CENTER:
+            case KeyEvent.KEYCODE_ENTER:
+            case KeyEvent.KEYCODE_NUMPAD_ENTER:
+                if (first) {
+                    okPressed = true;
+                } else if (isDown && okPressed && e.isLongPress() && fullscreenView == null) {
+                    okPressed = false;
+                    setJumping(!jumpBetweenObjects);
+                } else if (!isDown && okPressed) {
+                    okPressed = false;
+                    pressOk();
+                }
+                return true;
+            case KeyEvent.KEYCODE_PAGE_UP:
+            case KeyEvent.KEYCODE_CHANNEL_UP:
+                if (isDown) root.scroll(root.getHeight() / 2f);
+                return true;
+            case KeyEvent.KEYCODE_PAGE_DOWN:
+            case KeyEvent.KEYCODE_CHANNEL_DOWN:
+                if (isDown) root.scroll(-root.getHeight() / 2f);
+                return true;
+            case KeyEvent.KEYCODE_BACK:
+                if (!isDown && !e.isCanceled()) goBack();
+                return true;
+            default:
+                return controls.dispatchMediaKeyEvent(e) || super.dispatchKeyEvent(e);
+        }
+    }
+
+    private void pressOk() {
+        if (jumping()) jump("ok", true);
+        else if (fullscreenView == null || root.isCursorVisible()) root.click();
+        else if (skipOffered) root.press(skipX * root.getWidth(), skipY * root.getHeight());
+        else root.showCursor(); // no blind click on an ad
+    }
+
+    private boolean jumping() {
+        return jumpBetweenObjects && !jumpUnavailable && fullscreenView == null;
+    }
+
+    private void setJumping(boolean on) {
+        if (!on) jump("off", true);
+        jumpBetweenObjects = on;
+        jumpUnavailable = false;
+        settings.edit().putBoolean("jump", on).apply();
+        releaseArrows();
+        if (on) {
+            root.hideCursor();
+            jump("on", true);
+        } else {
+            root.showCursor();
+        }
+        Toast.makeText(this, on ? R.string.mode_objects : R.string.mode_pointer, Toast.LENGTH_LONG).show();
+    }
+
+    /** Asks nav.js to select the next object, or where to press the selected one. */
+    private boolean jump(String command, boolean isDown) {
+        long now = SystemClock.uptimeMillis();
+        boolean key = "ok".equals(command);
+        boolean arrow = !key && !"on".equals(command) && !"off".equals(command) && !"player".equals(command);
+        // A held key repeats faster than the page can follow.
+        if (!isDown || arrow && now - jumpSent < 140) return true;
+        jumpSent = now;
+        WebView asked = web;
+        asked.evaluateJavascript("window.__cheNav ? window.__cheNav('" + command + "') : null", answer -> {
+            if (asked != web || fullscreenView != null) return;
+            try {
+                JSONObject json = new JSONObject(answer), tap = json.optJSONObject("tap");
+                if (tap == null) return;
+                pressX = (float) tap.optDouble("x");
+                pressY = (float) tap.optDouble("y");
+                pressPending = true;
+                root.removeCallbacks(pressPlayer);
+                if (json.optBoolean("player")) {
+                    // nav.js has told the player that its video is meant and not the pause button
+                    // in the middle. Its answer is onReady; a player without player.js has none.
+                    root.postDelayed(pressPlayer, 2500);
+                } else {
+                    pressPlayer.run();
+                }
+                if (json.optBoolean("episode")) wantFullscreen(lastState == null ? "" : lastState.id);
+            } catch (JSONException e) {
+                // The other commands may come before the page is there; that says nothing about it.
+                if (!jumping() || !key && !arrow) return;
+                // The page does not have the script or it failed: use the pointer here.
+                report.add("no object navigation: " + answer);
+                jumpUnavailable = true;
+                root.showCursor();
+            }
+        });
+        return true;
+    }
+
+    private void wantFullscreen(String notThis) {
+        fullscreenWanted = true;
+        videoBefore = notThis;
+        wantedSince = SystemClock.elapsedRealtime();
+    }
+
+    private void enlargeIfWanted(PlayerBridge.State state) {
+        if (!resumed || !fullscreenWanted || !"playing".equals(state.name)) return;
+        long waited = SystemClock.elapsedRealtime() - wantedSince;
+        if (state.id.equals(videoBefore) && waited < 3000) return;
+        fullscreenWanted = false;
+        if (waited < 60_000 && fullscreenView == null) jump("player", true);
+    }
+
+    private boolean move() {
+        root.setDirection((right ? 1 : 0) - (left ? 1 : 0), (down ? 1 : 0) - (up ? 1 : 0));
+        return true;
+    }
+
+    private void releaseArrows() {
+        left = right = up = down = false;
+        move();
+    }
+
+    private void goBack() {
+        if (siteUi) setSiteUi(false);
+        else if (fullscreenView != null) leaveFullscreen();
+        else if (web.canGoBack()) web.goBack();
+        else finish(); // back to the start screen
+    }
+
+    // ---- Video state, resume and history -------------------------------------------------
+
+    private void onVideoState(PlayerBridge.State state) {
+        boolean otherVideo = lastState != null && !lastState.id.equals(state.id);
+        if (otherVideo) {
+            saveHistory();
+            episode = null;
+            lookedUp = null;
+        }
+        boolean firstState = lastState == null;
+        boolean newVideo = firstState || otherVideo || lastState.durationMs != state.durationMs;
+        if (lastState == null || !lastState.name.equals(state.name)) {
+            report.add("video is " + state.name + " at " + state.positionMs / 1000 + " s");
+        }
+        lastState = state;
+        // The app was left while the video was still loading: there was nothing to pause yet.
+        if (!resumed && state.isRunning()) bridge.send("pause");
+        player.update(state);
+        updateAdMode();
+        // Full screen was opened while the video was still loading.
+        if (firstState && fullscreenView != null) applyControls();
+        if (running != state.isRunning()) {
+            running = !running;
+            if (running) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            // While paused the controls stay on the screen.
+            controls.setShowTimeoutMs(running ? CONTROLS_TIMEOUT_MS : 0);
+            if (!running) saveHistory();
+        }
+        if (newVideo) {
+            if (episode == null) title.setText(web.getTitle());
+            report.add("VIDEO " + state.durationMs / 1000 + " s, live " + state.live + ", " + state.name);
+        }
+        // Not while it is still loading, that is exactly when they would be in the way.
+        if ("playing".equals(state.name) && isEpisode(state)) pictures.load();
+        lookUp(state);
+        resumeIfKnown(state);
+        enlargeIfWanted(state);
+        long now = SystemClock.elapsedRealtime();
+        if (running && now - lastSave > SAVE_EVERY_MS) saveHistory();
+        if (running && now - lastThumbnail > THUMBNAIL_EVERY_MS) takeThumbnail(now);
+    }
+
+    private static boolean isEpisode(PlayerBridge.State state) {
+        return state != null && !state.live && state.durationMs >= MIN_DURATION_MS;
+    }
+
+    /** Asks the page which show and episode this is, see episodes.js. */
+    private void lookUp(PlayerBridge.State state) {
+        String known = state.id + " " + state.title;
+        if (!isEpisode(state) || state.id.isEmpty() || known.equals(lookedUp)) return;
+        if (episode != null && state.title.isEmpty()) return; // the player has only hidden its title
+        lookedUp = known;
+        WebView asked = web;
+        asked.evaluateJavascript("window.__cheEpisode ? window.__cheEpisode(" + JSONObject.quote(state.id) + ", "
+                + JSONObject.quote(state.title) + ") : null", answer -> {
+            if (asked != web || lastState == null || !lastState.id.equals(state.id)) return;
+            History.Entry found = new History.Entry();
+            try {
+                JSONObject json = new JSONObject(answer);
+                found.id = state.id;
+                found.page = json.getString("page");
+                // The page's heading changes with the season; the player always has the plain name.
+                found.show = History.showName(firstOf(state.show, json.optString("show"), web.getTitle()));
+                found.title = firstOf(json.optString("episode"), state.title, found.show);
+                found.image = json.optString("image");
+            } catch (JSONException e) {
+                report.add("no page for video " + state.id);
+                return;
+            }
+            episode = found;
+            title.setText(found.show.equals(found.title) ? found.show : found.show + " – " + found.title);
+            report.add("video " + found.id + " is " + title.getText() + ", picture " + found.image);
+            saveHistory();
+            Pictures.fetch(found.image, history.thumbnail(found.id), result -> report.add("picture " + result));
+        });
+    }
+
+    private static String firstOf(String... texts) {
+        for (String text : texts) if (!TextUtils.isEmpty(text)) return text.trim();
+        return "";
+    }
+
+    private void resumeIfKnown(PlayerBridge.State state) {
+        if (!isEpisode(state) || state.id.isEmpty()) return;
+        String key = state.id + " " + state.durationMs / 1000;
+        if (key.equals(resumeChecked)) return;
+        resumeChecked = key;
+        History.Entry entry = history.find(state.id);
+        // The same length means it is the same episode and not something shown before it.
+        if (entry == null || entry.isFinished() || state.positionMs > MIN_POSITION_MS
+                || Math.abs(entry.durationMs - state.durationMs) > 2000) return;
+        bridge.send("seek:" + entry.positionMs / 1000f);
+        Toast.makeText(this, getString(R.string.resume_at,
+                DateUtils.formatElapsedTime(entry.positionMs / 1000)), Toast.LENGTH_LONG).show();
+    }
+
+    private void saveHistory() {
+        if (!isEpisode(lastState) || lastState.positionMs < MIN_POSITION_MS) return;
+        if (episode == null || lastState.muted) return; // not a known video, or only a silent preview
+        lastSave = SystemClock.elapsedRealtime();
+        episode.positionMs = lastState.positionMs;
+        episode.durationMs = lastState.durationMs;
+        history.save(episode);
+    }
+
+    /** Only if the site has no picture: uses a frame of the video. Many TVs give only black here. */
+    private void takeThumbnail(long now) {
+        if (Build.VERSION.SDK_INT < 26 || !nativeControls() || controls.isVisible()) return;
+        if (episode == null || lastState.positionMs < MIN_POSITION_MS) return;
+        lastThumbnail = now;
+        String id = episode.id;
+        if (history.thumbnail(id).exists()) return;
+        Bitmap bitmap = Bitmap.createBitmap(480, 270, Bitmap.Config.ARGB_8888);
+        PixelCopy.request(getWindow(), bitmap, result -> {
+            if (result == PixelCopy.SUCCESS && !isBlack(bitmap)) history.saveThumbnail(id, bitmap);
+        }, new Handler(Looper.getMainLooper()));
+    }
+
+    private static boolean isBlack(Bitmap bitmap) {
+        for (int x = 20; x < bitmap.getWidth(); x += 40) {
+            for (int y = 15; y < bitmap.getHeight(); y += 30) {
+                int c = bitmap.getPixel(x, y);
+                if (Color.red(c) + Color.green(c) + Color.blue(c) > 60) return false;
+            }
+        }
+        return true;
+    }
+
+    // ---- Fullscreen video ----------------------------------------------------------------
+
+    /** During ads the site's own buttons stay visible, so that they can be skipped. */
+    private void updateAdMode() {
+        boolean ad = skipOffered || lastState != null && !lastState.live
+                && lastState.durationMs > 0 && lastState.durationMs < MIN_DURATION_MS;
+        if (ad != adMode) {
+            adMode = ad;
+            report.add(ad ? "AD begins" : "AD over");
+            if (fullscreenView != null && !siteUi) applyControls();
+        }
+        skipHint.setVisibility(fullscreenView != null && skipOffered ? View.VISIBLE : View.GONE);
+    }
+
+    private void applyControls() {
+        boolean site = siteUi || adMode || !bridge.hasVideo();
+        bridge.send(site ? "siteui:on" : "siteui:off");
+        letPageHaveFocus(site);
+        releaseArrows();
+        root.hideCursor();
+        if (site) controls.hideImmediately(); else controls.show();
+    }
+
+    /** With the native controls the page must not take the keys: it would react to them itself. */
+    private void letPageHaveFocus(boolean allowed) {
+        if (fullscreenView == null) return;
+        if (fullscreenView instanceof ViewGroup) {
+            ((ViewGroup) fullscreenView).setDescendantFocusability(
+                    allowed ? ViewGroup.FOCUS_AFTER_DESCENDANTS : ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        }
+        fullscreenView.setFocusable(allowed);
+        if (!allowed && isInside(root.findFocus(), fullscreenView)) root.findFocus().clearFocus();
+    }
+
+    /** Switches between the native controls and the site's own player with the pointer. */
+    private void setSiteUi(boolean on) {
+        siteUi = on;
+        applyControls();
+        if (on) root.showCursor();
+    }
+
+    private void leaveFullscreen() {
+        if (fullscreenView == null) return;
+        View view = fullscreenView;
+        WebChromeClient.CustomViewCallback callback = fullscreenCallback;
+        fullscreenView = null;
+        fullscreenCallback = null;
+        siteUi = false;
+        saveHistory();
+        controls.hideImmediately();
+        skipHint.setVisibility(View.GONE);
+        root.removeView(view);
+        web.setVisibility(View.VISIBLE);
+        web.requestFocus();
+        root.setTarget(web);
+        releaseArrows();
+        callback.onCustomViewHidden();
+    }
+
+    private final class Chrome extends WebChromeClient {
+        @Override public void onShowCustomView(View view, CustomViewCallback callback) {
+            if (fullscreenView != null) { callback.onCustomViewHidden(); return; }
+            fullscreenView = view;
+            fullscreenCallback = callback;
+            siteUi = fullscreenWanted = false;
+            view.setBackgroundColor(Color.BLACK);
+            root.addView(view, 1, new FrameLayout.LayoutParams(-1, -1));
+            web.setVisibility(View.INVISIBLE);
+            root.setTarget(view);
+            releaseArrows();
+            root.hideCursor();
+            applyControls();
+            updateAdMode();
+        }
+
+        /**
+         * Links that want a new window. On this site that is mostly advertising, so only pages of
+         * the site itself are opened, in the same window.
+         */
+        @Override public boolean onCreateWindow(WebView view, boolean dialog, boolean userGesture, Message result) {
+            WebView probe = new WebView(WatchActivity.this);
+            probe.setWebViewClient(new WebViewClient() {
+                @Override public boolean shouldOverrideUrlLoading(WebView popup, WebResourceRequest request) {
+                    Uri uri = request.getUrl();
+                    boolean own = sameSite(uri);
+                    report.add("new window " + (own ? "opened " : "ignored ") + uri.getHost() + uri.getPath());
+                    if (own) web.loadUrl(uri.toString());
+                    popup.post(popup::destroy);
+                    return true;
+                }
+            });
+            ((WebView.WebViewTransport) result.obj).setWebView(probe);
+            result.sendToTarget();
+            return true;
+        }
+
+        @Override public void onHideCustomView() { leaveFullscreen(); }
+
+        @Override public void onPermissionRequest(PermissionRequest request) {
+            // Only DRM playback; never camera or microphone.
+            for (String resource : request.getResources()) {
+                if (PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID.equals(resource)) {
+                    request.grant(new String[] { resource });
+                    return;
+                }
+            }
+            request.deny();
+        }
+    }
+
+    // ---- Page loading --------------------------------------------------------------------
+
+    private static boolean sameSite(Uri uri) {
+        String host = uri.getHost(), own = Uri.parse(BuildConfig.START_URL).getHost();
+        return host != null && (host.equals(own) || host.endsWith("." + own));
+    }
+
+    private void forgetVideo() {
+        saveHistory();
+        skipOffered = adMode = jumpUnavailable = false;
+        lastState = null;
+        episode = null;
+        lookedUp = resumeChecked = null;
+        pressPending = false;
+        running = false;
+        lastThumbnail = 0;
+        bridge.reset();
+        player.reset();
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
+
+    private final class Pages extends WebViewClient {
+        @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+            if (AdBlocker.isAd(request.getUrl())) return true;
+            String scheme = request.getUrl().getScheme();
+            // Ignore links that want to open other apps (tg:, intent:, market:, mailto:).
+            return !("http".equals(scheme) || "https".equals(scheme) || "file".equals(scheme));
+        }
+
+        @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+            Uri uri = request.getUrl();
+            boolean blocked = !request.isForMainFrame() && (AdBlocker.isAd(uri) || AdBlocker.isTracker(uri));
+            report.request(uri, blocked);
+            return blocked ? AdBlocker.nothing() : pictures.answer(uri);
+        }
+
+        @Override public void onPageStarted(WebView view, String url, Bitmap icon) {
+            Uri uri = Uri.parse(url);
+            report.add("PAGE " + uri.getHost() + uri.getPath());
+            forgetVideo();
+        }
+
+        @Override public void onPageFinished(WebView view, String url) {
+            if (jumping()) jump("on", true);
+        }
+
+        @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+            if (!request.isForMainFrame()) return;
+            view.loadUrl("file:///android_asset/offline.html?url=" + Uri.encode(request.getUrl().toString())
+                    + "&err=" + Uri.encode(String.valueOf(error.getDescription())));
+        }
+
+        @Override public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+            // The TV ran out of memory: open the page again instead of closing the app.
+            String url = view.getUrl();
+            pictures.cancel();
+            leaveFullscreen();
+            forgetVideo();
+            root.removeView(view);
+            view.destroy();
+            createWebView();
+            web.loadUrl(url != null ? url : BuildConfig.START_URL);
+            return true;
+        }
+    }
+
+    // ---- Lifecycle -----------------------------------------------------------------------
+
+    @Override protected void onPause() {
+        resumed = false;
+        releaseArrows();
+        saveHistory();
+        bridge.send("pause");
+        web.onPause();
+        CookieManager.getInstance().flush();
+        super.onPause();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        resumed = true;
+        web.onResume();
+    }
+
+    @Override protected void onDestroy() {
+        leaveFullscreen();
+        controls.setPlayer(null);
+        root.removeView(web);
+        web.destroy();
+        pictures.cancel();
+        super.onDestroy();
+    }
+}

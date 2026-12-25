@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Че ТВ</string>
+    <string name="open_shows">Шоу смотреть онлайн</string>
+    <string name="recent">Вы недавно смотрели</string>
+    <string name="recent_empty">Здесь появятся видео, которые вы смотрели</string>
+    <string name="resume_at">Продолжить с %s</string>
+    <string name="watched">Просмотрено</string>
+    <string name="remove_question">Удалить это видео из списка?</string>
+    <string name="remove">Удалить</string>
+    <string name="cancel">Отмена</string>
+    <string name="mode_objects">Стрелки выбирают видео и кнопки. Удерживайте OK, чтобы включить указатель</string>
+    <string name="mode_pointer">Стрелки двигают указатель. Удерживайте OK, чтобы выбирать видео и кнопки</string>
+    <string name="skip_hint">OK – пропустить рекламу</string>
+    <string name="site_player">Плеер сайта</string>
+    <string name="update_button">Обновить до %s</string>
+    <string name="update_title">Новая версия %s</string>
+    <string name="update_question">Обновить приложение? Оно закроется само. Через минуту откройте его снова.</string>
+    <string name="update_yes">Обновить</string>
+    <string name="update_later">Позже</string>
+    <string name="update_loading">Загрузка: %d %%</string>
+    <string name="update_installing">Установка…</string>
+    <string name="update_failed">Не получилось обновить. Попробуйте позже.</string>
+</resources>

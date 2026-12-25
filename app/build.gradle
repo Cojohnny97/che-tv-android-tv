@@ -1,0 +1,82 @@
+plugins { id 'com.android.application' }
+
+// GitHub numbers its builds (.github/workflows/release.yml), so every release is newer than the one
+// before. Builds on a computer have number 0. For a bigger step, raise the first part of versionName.
+def number = (findProperty('number') ?: '0') as int
+
+// The key is not in the repository: updates only install if they are signed with the same one.
+// On GitHub it comes from the repository's secrets, on a computer from these two files.
+def key = rootProject.file('che-tv.jks')
+def password = System.getenv('KEYSTORE_PASSWORD')
+if (!password && rootProject.file('keystore.properties').exists()) {
+    def local = new Properties()
+    rootProject.file('keystore.properties').withInputStream { local.load(it) }
+    password = local.getProperty('password')
+}
+def hasKey = key.exists() && password
+
+android {
+    namespace 'tv.family.che'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'tv.family.che'
+        minSdk 24
+        targetSdk 35
+        versionCode 100 + number
+        versionName "2.2.$number"
+        // The page the app opens. Change this to start somewhere else on the site.
+        buildConfigField 'String', 'START_URL', '"https://chetv.ru/show"'
+    }
+    buildFeatures { buildConfig true }
+
+    if (hasKey) signingConfigs {
+        family {
+            storeFile key
+            storePassword password
+            keyAlias 'chetv'
+            keyPassword password
+        }
+    }
+    buildTypes {
+        debug {
+            if (hasKey) signingConfig signingConfigs.family
+            buildConfigField 'String', 'UPDATES', '""' // the tests must not find real updates
+        }
+        release {
+            if (hasKey) signingConfig signingConfigs.family
+            minifyEnabled false
+            // The public GitHub repository with the updates, as 'name/repository'.
+            def updates = 'Cojohnny97/che-tv-android-tv'
+            buildConfigField 'String', 'UPDATES', "\"https://api.github.com/repos/${updates}/releases/latest\""
+        }
+    }
+    testOptions {
+        unitTests {
+            includeAndroidResources = true
+            all {
+                maxParallelForks = 3
+                def pictures = layout.buildDirectory.dir('test-pictures').get().asFile
+                systemProperty 'shots', pictures.path
+                doFirst { pictures.mkdirs() }
+                if (System.getenv('ROBOLECTRIC_REPO')) {
+                    systemProperty 'robolectric.dependency.repo.url', System.getenv('ROBOLECTRIC_REPO')
+                }
+                testLogging { events 'passed', 'failed'; exceptionFormat 'full' }
+            }
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_11
+        targetCompatibility JavaVersion.VERSION_11
+    }
+}
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.14.0'
+    // The standard Android player controls, connected to the site's own video by WebPlayer.
+    implementation 'androidx.media3:media3-common:1.8.0'
+    implementation 'androidx.media3:media3-ui:1.8.0'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.14.1'
+}

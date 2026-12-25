@@ -1,0 +1,16 @@
+.gradle/
+build/
+local.properties
+
+# Never publish: the signing key, its password, and private notes.
+*.jks
+*.keystore
+keystore.properties
+CLAUDE.local.md
+
+# Results
+*.apk
+node_modules/
+tests/pages/page.log
+tests/pages/*.png
+.DS_Store

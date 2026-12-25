@@ -1,0 +1,6 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<style>body{background:#111;color:#eee;font:28px/1.4 sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;margin:0;text-align:center}
+p{color:#aaa;font-size:20px;margin:0 0 32px}a{background:#e8532b;color:#fff;text-decoration:none;padding:18px 48px;border-radius:10px}small{color:#666;font-size:14px;margin-top:32px}</style>
+<div>Сайт не открывается</div><p>Проверьте интернет и попробуйте ещё раз</p>
+<a id="r" href="#">Повторить</a><small id="e"></small>
+<script>var q=new URLSearchParams(location.search);document.getElementById('r').href=q.get('url')||'https://chetv.ru/show';document.getElementById('e').textContent=q.get('err')||'';</script></html>
