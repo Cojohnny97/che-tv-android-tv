@@ -7,8 +7,9 @@ This is an unofficial app for family use. It is not connected with the website o
 The newest version is under [Releases](../../releases).
 
 - **Start screen:** open the shows, or continue one of the last 60 watched videos. Each show has a
-  row with its episodes, the one watched last on the left. A video opens in full screen where it was
-  left. Hold OK on a video to remove it. The list is stored only on the TV.
+  row with its episodes, the one watched last on the left. The selected video is shown large above
+  the rows; when the app opens, that is the one watched last. A video opens in full screen where it
+  was left. Hold OK on a video to remove it. The list is stored only on the TV.
 - **Website:** the arrows jump from object to object (videos, buttons, menu). On a page with a
   video, the video is selected first, and again when another episode is started. Hold OK to switch to
   a pointer that is moved with the arrows, and back. The app remembers the choice.
@@ -119,6 +120,6 @@ The APK is written to `app/build/outputs/apk/release/`.
 - Signing: put the key `che-tv.jks` into this folder, and next to it `keystore.properties` with the line
   `password=…`. Git ignores both. Without them the app can be tested, but not installed as an update.
   Keep the key: updates only install over the old app if they are signed with the same one.
-- Builds on a computer have the version 2.2.0, older than every release of 2.2 from GitHub.
+- Builds on a computer have the version 2.3.0, older than every release of 2.3 from GitHub.
 
 The page tests contain copies of hls.js and Video.js (Apache License 2.0) and Swiper (MIT License).

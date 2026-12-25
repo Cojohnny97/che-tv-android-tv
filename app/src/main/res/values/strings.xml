@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Че ТВ</string>
-    <string name="open_shows">Шоу смотреть онлайн</string>
-    <string name="recent">Вы недавно смотрели</string>
+    <string name="open_shows">Все шоу</string>
     <string name="recent_empty">Здесь появятся видео, которые вы смотрели</string>
     <string name="resume_at">Продолжить с %s</string>
     <string name="watched">Просмотрено</string>

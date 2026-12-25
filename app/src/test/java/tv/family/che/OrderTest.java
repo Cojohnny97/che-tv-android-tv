@@ -5,7 +5,7 @@ import org.json.JSONObject; import org.junit.*; import org.junit.runner.RunWith;
 @RunWith(RobolectricTestRunner.class) @Config(sdk = 34, qualifiers = "w960dp-h540dp-land-television-xhdpi")
 public class OrderTest {
   static Object get(Object o, String n) throws Exception { Field f = o.getClass().getDeclaredField(n); f.setAccessible(true); return f.get(o); }
-  List<String> rows(HomeActivity a) throws Exception { LinearLayout p = (LinearLayout) get(a, "page"); List<String> r = new ArrayList<>(); for (int i = 2; i < p.getChildCount(); i++) if (p.getChildAt(i) instanceof TextView) r.add("" + ((TextView) p.getChildAt(i)).getText()); return r; }
+  List<String> rows(HomeActivity a) throws Exception { LinearLayout p = (LinearLayout) get(a, "page"); List<String> r = new ArrayList<>(); for (int i = 0; i < p.getChildCount(); i++) if (p.getChildAt(i) instanceof TextView) r.add("" + ((TextView) p.getChildAt(i)).getText()); return r; }
   void state(PlayerBridge.Listener l, String s, String id, double t) throws Exception { l.onState(new PlayerBridge.State(new JSONObject().put("s", s).put("id", id).put("t", t).put("d", 2622).put("r", 1).put("title", "x"))); }
   /** Watches like on the TV: the start screen is paused, the video runs, back returns. */
   void watch(ActivityController<HomeActivity> home, String show, String id, double from, double to) throws Exception {
@@ -28,7 +28,7 @@ public class OrderTest {
   @Test public void episodesOfOneShowShareARow() throws Exception {
     // exactly what is saved on the TV now
     RuntimeEnvironment.getApplication().getSharedPreferences("history", 0).edit().putString("entries", "[" + entry("843/3040032", "Шоу Влад решает 4 сезон", "63 выпуск ∙ 4 сезон") + "," + entry("843/3040037", "Влад решает", "64 выпуск ∙ 4 сезон") + "]").commit();
-    ActivityController<HomeActivity> home = Robolectric.buildActivity(HomeActivity.class).setup(); HomeActivity a = home.get(); assertEquals(Arrays.asList("Влад решает"), rows(a)); LinearLayout p = (LinearLayout) get(a, "page"); LinearLayout line = (LinearLayout) ((HorizontalScrollView) p.getChildAt(3)).getChildAt(0); assertEquals("both episodes in it", 2, line.getChildCount());
+    ActivityController<HomeActivity> home = Robolectric.buildActivity(HomeActivity.class).setup(); HomeActivity a = home.get(); assertEquals(Arrays.asList("Влад решает"), rows(a)); LinearLayout p = (LinearLayout) get(a, "page"); LinearLayout line = (LinearLayout) ((HorizontalScrollView) p.getChildAt(1)).getChildAt(0); assertEquals("both episodes in it", 2, line.getChildCount());
     watch(home, "Шоу Влад решает 3 сезон", "843/5", 1, 40); assertEquals(Arrays.asList("Влад решает"), rows(a)); watch(home, "Решала", "843/6", 1, 40); assertEquals(Arrays.asList("Решала", "Влад решает"), rows(a)); }
   @Test public void playersNameComesFirst() throws Exception { WatchActivity w = Robolectric.buildActivity(WatchActivity.class).setup().get(); PlayerBridge.Listener l = (PlayerBridge.Listener) get(get(w, "bridge"), "listener"); l.onState(new PlayerBridge.State(new JSONObject().put("s", "playing").put("id", "843/7").put("t", 50).put("d", 2622).put("r", 1).put("show", "Влад решает").put("title", "4 сезон. 63 выпуск")));
     Shadows.shadowOf((WebView) get(w, "web")).getLastEvaluatedJavascriptCallback().onReceiveValue("{\"page\":\"https://chetv.ru/show/x\",\"show\":\"Любой другой заголовок\",\"episode\":\"63 выпуск\",\"image\":\"\"}"); assertEquals("Влад решает", new History(w).list().get(0).show); }

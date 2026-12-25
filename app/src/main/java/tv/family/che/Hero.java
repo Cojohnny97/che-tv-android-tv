@@ -1,0 +1,190 @@
+package tv.family.che;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
+import android.graphics.Shader;
+import android.graphics.Typeface;
+import android.text.TextUtils;
+import android.text.format.DateUtils;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import java.io.File;
+
+/** The upper part of the start screen: a large picture of the selected video, and where it continues. */
+final class Hero extends FrameLayout {
+    static final int BACKGROUND = 0xFF0F1115, ACCENT = 0xFFE8532B;
+    /** The picture waits until the selection rests, so that moving quickly past videos stays smooth. */
+    private static final long REST_MS = 180, FADE_MS = 300;
+    private static final int PICTURE_WIDTH = 680, TEXT_WIDTH = 560;
+
+    private final float dp = getResources().getDisplayMetrics().density;
+    /** The picture in front and the one before, which it fades over. */
+    private ImageView front, behind;
+    private final TextView show, episode, resume;
+    private final LinearLayout position;
+    private final Bar bar;
+    private String shown;
+    private int request;
+    private Runnable waiting;
+
+    Hero(Context context) {
+        super(context);
+        behind = picture();
+        front = picture();
+        addView(new Fade(context), pictureSize());
+
+        LinearLayout texts = new LinearLayout(context);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        show = text(46, Color.WHITE, "sans-serif-black");
+        texts.addView(show);
+        episode = text(19, 0xFFD5D9E0, "sans-serif");
+        texts.addView(episode);
+        position = new LinearLayout(context);
+        position.setGravity(Gravity.CENTER_VERTICAL);
+        position.setPadding(0, px(12), 0, 0);
+        resume = text(16, Color.WHITE, "sans-serif-medium");
+        resume.setCompoundDrawablePadding(px(10));
+        position.addView(resume);
+        bar = new Bar(context);
+        LinearLayout.LayoutParams line = new LinearLayout.LayoutParams(px(180), px(4));
+        line.leftMargin = px(16);
+        position.addView(bar, line);
+        texts.addView(position);
+        LayoutParams place = new LayoutParams(px(TEXT_WIDTH), LayoutParams.WRAP_CONTENT);
+        place.leftMargin = px(48);
+        place.topMargin = px(96);
+        addView(texts, place);
+    }
+
+    /** Shows the texts at once and the picture a moment later. */
+    void select(History.Entry entry, File picture) {
+        show.setText(entry.show);
+        show.setTextSize(entry.show.length() > 18 ? 34 : 46);
+        episode.setText(entry.title);
+        episode.setVisibility(entry.title.equals(entry.show) ? GONE : VISIBLE);
+        resume.setText(entry.isFinished() ? getContext().getString(R.string.watched)
+                : getContext().getString(R.string.resume_at, DateUtils.formatElapsedTime(entry.positionMs / 1000)));
+        resume.setCompoundDrawablesRelativeWithIntrinsicBounds(entry.isFinished() ? 0 : R.drawable.ic_play, 0, 0, 0);
+        bar.setPart(part(entry));
+        position.setVisibility(VISIBLE);
+        if (entry.id.equals(shown)) return;
+        shown = entry.id;
+        int mine = ++request;
+        removeCallbacks(waiting);
+        waiting = () -> Pictures.load(entry.image, picture, px(PICTURE_WIDTH), bitmap -> {
+            if (mine == request) fadeTo(bitmap);
+        });
+        postDelayed(waiting, REST_MS);
+    }
+
+    /** Nothing has been watched yet. */
+    void welcome() {
+        clear();
+        show.setText(R.string.recent_empty);
+        show.setTextSize(24);
+        episode.setVisibility(GONE);
+        position.setVisibility(GONE);
+    }
+
+    /** Large pictures need much memory, which the video needs more. */
+    void clear() {
+        shown = null;
+        request++;
+        removeCallbacks(waiting);
+        for (ImageView view : new ImageView[] { front, behind }) {
+            view.animate().cancel();
+            view.setImageDrawable(null);
+        }
+    }
+
+    private void fadeTo(Bitmap bitmap) {
+        ImageView next = behind;
+        behind = front;
+        front = next;
+        behind.animate().cancel();
+        next.animate().cancel();
+        next.setImageBitmap(bitmap); // may be null: then only the old one disappears
+        next.setAlpha(0f);
+        next.animate().alpha(1).setDuration(FADE_MS);
+        ImageView old = behind;
+        old.animate().alpha(0).setDuration(FADE_MS).withEndAction(() -> old.setImageDrawable(null));
+    }
+
+    static float part(History.Entry entry) {
+        return entry.isFinished() ? 1 : (float) entry.positionMs / Math.max(1, entry.durationMs);
+    }
+
+    private ImageView picture() {
+        ImageView view = new ImageView(getContext());
+        view.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        addView(view, pictureSize());
+        return view;
+    }
+
+    private LayoutParams pictureSize() {
+        return new LayoutParams(px(PICTURE_WIDTH), px(PICTURE_WIDTH * 9 / 16f), Gravity.TOP | Gravity.END);
+    }
+
+    private TextView text(float size, int color, String font) {
+        TextView view = new TextView(getContext());
+        view.setTextSize(size);
+        view.setTextColor(color);
+        view.setTypeface(Typeface.create(font, Typeface.NORMAL));
+        view.setSingleLine();
+        view.setEllipsize(TextUtils.TruncateAt.END);
+        view.setShadowLayer(px(6), 0, 0, BACKGROUND); // a long name reaches into the picture
+        return view;
+    }
+
+    private int px(float value) { return Math.round(value * dp); }
+
+    /** Lets the picture run out into the background on the left and at the bottom. */
+    private static final class Fade extends View {
+        private static final int NOTHING = BACKGROUND & 0xFFFFFF;
+        private final Paint left = new Paint(), bottom = new Paint();
+
+        Fade(Context context) { super(context); }
+
+        @Override protected void onSizeChanged(int width, int height, int oldWidth, int oldHeight) {
+            left.setShader(new LinearGradient(0, 0, width * 0.55f, 0,
+                    new int[] { BACKGROUND, 0xBF000000 | NOTHING, 0x4E000000 | NOTHING, 0x17000000 | NOTHING, NOTHING },
+                    new float[] { 0, 0.36f, 0.73f, 0.91f, 1 }, Shader.TileMode.CLAMP));
+            bottom.setShader(new LinearGradient(0, height * 0.45f, 0, height, NOTHING, BACKGROUND, Shader.TileMode.CLAMP));
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            canvas.drawPaint(left);
+            canvas.drawPaint(bottom);
+        }
+    }
+
+    /** How much of a video has been watched. */
+    static final class Bar extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private float part;
+
+        Bar(Context context) { super(context); }
+
+        void setPart(float value) {
+            part = Math.max(0, Math.min(1, value));
+            invalidate();
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            float width = getWidth(), height = getHeight(), round = height / 2;
+            paint.setColor(0x59FFFFFF);
+            canvas.drawRoundRect(0, 0, width, height, round, round, paint);
+            paint.setColor(ACCENT);
+            canvas.drawRoundRect(0, 0, Math.max(height, width * part), height, round, round, paint);
+        }
+    }
+}

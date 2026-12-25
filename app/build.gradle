@@ -23,8 +23,8 @@ android {
         applicationId 'tv.family.che'
         minSdk 24
         targetSdk 35
-        versionCode 100 + number
-        versionName "2.2.$number"
+        versionCode 200 + number
+        versionName "2.3.$number"
         // The page the app opens. Change this to start somewhere else on the site.
         buildConfigField 'String', 'START_URL', '"https://chetv.ru/show"'
     }
