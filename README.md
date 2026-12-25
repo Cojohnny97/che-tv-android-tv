@@ -10,11 +10,14 @@ find problems: [MAINTENANCE.md](MAINTENANCE.md).
 - **Start screen:** open the shows, or continue one of the last 60 watched videos. Each show has a
   row with its episodes, the one watched last on the left. The selected video is shown large above
   the rows; when the app opens, that is the one watched last. A video opens in full screen where it
-  was left. Hold OK on a video to remove it. The list is stored only on the TV.
+  was left. Hold OK on a video to remove it. The list is stored only on the TV. The app's version is
+  shown in small letters beside the button.
 - **Website:** the arrows jump from object to object (videos, buttons, menu). On a page with a
   video, the video is selected first, and again when another episode is started. Hold OK to switch to
   a pointer that is moved with the arrows, and back. The app remembers the choice.
-- **Full screen video:** the standard Android player controls, connected to the site's video.
+- **Full screen video:** the standard Android player controls, connected to the site's video. While
+  skipping, a row of small pictures shows where the video will go on: at the large one in the middle.
+  The video jumps as soon as the skipping stops.
 
 Videos shorter than 90 seconds (ads, teasers) and live streams are not put in the list.
 The pictures are the site's own previews (`Pictures.java`). Which episode is playing is found out in
@@ -31,7 +34,7 @@ The pictures are the site's own previews (`Pictures.java`). Which episode is pla
 
 | Button | On the site | While a video is full screen |
 |---|---|---|
-| Arrows | select the next object, or move the pointer | show the controls; left/right: 10 seconds back/forward, held: faster and faster |
+| Arrows | select the next object, or move the pointer | show the controls; left/right: 10 seconds back/forward, held: faster and faster, also while paused |
 | OK | click; on the video: full screen, also while it is still loading; on an episode: opens it in full screen; held: switch between objects and pointer | pause / continue, or press the selected control |
 | Back | previous page, then the start screen | hide the controls, then leave full screen |
 | Channel up/down | scroll half a page | – |
@@ -104,6 +107,14 @@ The site offers versions up to 1920x1080. Its player normally takes no more than
 the page, which gives 720p. With `quality.js` it takes the best version the internet connection is
 fast enough for. The report lists the versions and the size being shown.
 
+## Pictures while skipping
+
+The site's video comes with a list of single pictures, one every two seconds. The app loads one for every
+ten seconds of an episode (`Previews.java`), about 4 MB in all. That takes one to two minutes, beginning with
+the ones near the current position. The video comes first: pictures are only loaded while it has at least
+15 seconds in reserve, or when someone skips. They are kept in memory only. Without them, skipping works as
+usual, only with the time bar.
+
 ## If something does not work
 
 The app keeps a report of the last visit: page and request addresses without their parameters,
@@ -121,6 +132,6 @@ The APK is written to `app/build/outputs/apk/release/`.
 - Signing: put the key `che-tv.jks` into this folder, and next to it `keystore.properties` with the line
   `password=…`. Git ignores both. Without them the app can be tested, but not installed as an update.
   Keep the key: updates only install over the old app if they are signed with the same one.
-- Builds on a computer have the version 2.3.0, older than every release of 2.3 from GitHub.
+- Builds on a computer have the version 2.4.0, older than every release of 2.4 from GitHub.
 
 The page tests contain copies of hls.js and Video.js (Apache License 2.0) and Swiper (MIT License).

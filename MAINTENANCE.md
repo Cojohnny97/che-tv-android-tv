@@ -73,7 +73,7 @@ Someone may be watching. Look first, every time:
 
 The number decides whether the TV will later take the real release:
 
-- **Small change:** use the number that is on the TV, for 2.3.2 that is `-Pnumber=2`. Android accepts the
+- **Small change:** use the number that is on the TV, for 2.4.3 that is `-Pnumber=3`. Android accepts the
   same number again, and the next release is newer.
 - **Bigger change:** raise the version on the branch (see "Version numbers"). A build without a number is
   then newer than the app on the TV and older than the release that follows.
@@ -93,7 +93,8 @@ Once per TV, so that the app may install its own updates:
     tests/pages/run.sh               # the scripts in the page, in Chromium
 
 One test class: `./gradlew testDebugUnitTest --tests '*HeroTest*'`. `HomeTest` also draws the start screen
-to `app/build/test-pictures/`; rounded corners are only visible on a real TV.
+to `app/build/test-pictures/`, and `PreviewsTest` the row of pictures; rounded corners are only visible on a
+real TV. Taking a picture out of a real video (`FrameDecoder`) can only be tried on a TV.
 
 | Test | Checks |
 |---|---|
@@ -101,6 +102,7 @@ to `app/build/test-pictures/`; rounded corners are only visible on a real TV.
 | `HeroTest` | the large picture and its texts follow the selection |
 | `OrderTest` | order of shows and episodes, names of the shows |
 | `KeysTest` | the remote control in full screen, skipping, controls |
+| `PreviewsTest` | the pictures while skipping: which ones, in which order, the video first |
 | `WatchTest` | opening videos, full screen, what gets into the list |
 | `AwayTest` | leaving the app while a video loads or plays |
 | `LateTest` | the site's pictures wait until the video runs |
@@ -120,7 +122,8 @@ Worth trying after a bigger change:
 1. Start screen: arrows in all directions, the large picture follows.
 2. OK on a video: opens in full screen and continues where it was left.
 3. OK pauses, the controls stay; OK continues, they disappear after four seconds.
-4. Left and right skip 10 seconds; held, faster and faster.
+4. Left and right skip 10 seconds; held, faster and faster; also while paused. The row of pictures appears,
+   and the video goes on at the picture and the time in the middle. Try it right after the start too.
 5. Back: hides the controls, leaves full screen, then the page, then the start screen with the same video selected.
 6. "Все шоу": arrows on the site, open a show, start an episode.
 7. Home button while a video is still loading: no sound may start.
@@ -156,11 +159,13 @@ Then on a TV: the app asks at most every six hours. To make it ask at once, clos
 
 ### Version numbers
 
-`app/build.gradle` has `versionCode 200 + number` and `versionName "2.3.$number"`. The number is that of the
+`app/build.gradle` has `versionCode 300 + number` and `versionName "2.4.$number"`. The number is that of the
 release run on GitHub and goes up by itself. Failed runs count too, so there can be gaps.
 
-For a bigger step raise both, for example to `300 + number` and `"2.4.$number"`. The number does not start
+For a bigger step raise both, for example to `400 + number` and `"2.5.$number"`. The number does not start
 again. `versionCode` must never become smaller, or Android refuses the update.
+
+The start screen shows both beside the button, for example "Версия 2.4.3 (303)".
 
 Do not rename `release.yml`: the numbers would start again at 1.
 
@@ -174,7 +179,9 @@ Until that is out, delete the bad release on GitHub, so that no more TVs are off
 
 ## Something does not work
 
-First the app's own report. It begins anew each time the site is opened, so fetch it right after the problem:
+First ask which version it is. The start screen shows it in small letters beside the button.
+
+Then get the app's own report. It begins anew each time the site is opened, so fetch it right after the problem:
 
     adb -s DEVICE pull /sdcard/Android/data/tv.family.che/files/report.txt
     adb -s DEVICE logcat -d -b crash | tail -50
@@ -193,6 +200,7 @@ It contains the addresses of the videos. Do not publish it, and replace them bef
 | The arrows do nothing useful on the site | the site was rebuilt: `nav.js`. Hold OK to use the pointer meanwhile |
 | No native controls in full screen | `player.js` no longer finds the video |
 | Videos are missing from the list, or have wrong names | `episodes.js`, or the title bar in `player.js` |
+| No pictures while skipping | the report has lines with "previews": how many, or why not. No such line: `previews.js` did not find the list |
 | Only 720p | `quality.js`; the report has lines with "qualities" and "picture is" |
 | Ads or banners appear | add the network to `AdBlocker.java` |
 
@@ -203,6 +211,7 @@ The app depends on these parts of the site:
 - A show has one page, `chetv.ru/show/…`. The player is a frame from `odysseus.ctc.ru/player/PROJECT/VIDEO`;
   these two numbers identify an episode in the list.
 - The player is based on hls.js. It loads `master.m3u8` with four versions, 640x360 to 1920x1080.
+- `master.m3u8` also names lists of single pictures (`#EXT-X-I-FRAME-STREAM-INF`), which are used while skipping.
 - The player's title bar contains the show and the episode.
 - The preview pictures of the episodes are on the page, under `uploads/video/preview_picture/`.
 
@@ -216,6 +225,8 @@ that a test fails, then the script.
 | `HomeActivity`, `Hero` | start screen, and the large picture on it |
 | `WatchActivity` | the website, the remote control, full screen, the list |
 | `PlayerBridge`, `WebPlayer` | connect the site's video with Android's player controls |
+| `Previews`, `FrameDecoder` | load the pictures for skipping, take them out of the video |
+| `Filmstrip` | shows them in a row while skipping |
 | `CursorLayout` | the pointer |
 | `History`, `Pictures`, `Download` | watched videos and their pictures |
 | `Updater` | updates from GitHub |
@@ -230,6 +241,7 @@ In `app/src/main/assets`, added to every page before the site's own scripts:
 | `nav.js` | arrows jump from object to object |
 | `episodes.js` | which episode is playing, opening a certain one |
 | `quality.js` | best picture quality |
+| `previews.js` | finds the list of pictures for skipping |
 | `pictures.js` | loads the pictures that were kept back |
 | `layout.js` | lays the page out as on a notebook |
 

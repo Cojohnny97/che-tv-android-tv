@@ -172,6 +172,15 @@ public class HeroTest {
         assertFalse(window().findFocus() instanceof TextView);
     }
 
+    @Test public void versionCanBeRead() throws Exception {
+        watched(1, Color.GREEN, 60_000);
+        open();
+        StringBuilder all = new StringBuilder();
+        collect(window(), all);
+        String version = "Версия " + BuildConfig.VERSION_NAME + " (" + BuildConfig.VERSION_CODE + ")";
+        assertTrue(all.toString(), all.toString().contains("|" + version + "|"));
+    }
+
     @Test public void nothingWatchedYet() throws Exception {
         open();
         assertEquals(controller.get().getString(R.string.recent_empty) + "|", texts());

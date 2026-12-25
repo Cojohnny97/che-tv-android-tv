@@ -5,8 +5,9 @@ cd "$(dirname "$0")" || exit 1
 node server.js & server=$!
 trap 'kill $server' EXIT
 sleep 1
+kill -0 $server 2>/dev/null || { echo "The test server did not start. Is port 8099 or 8098 in use?"; exit 1; }
 failed=0
-for test in fullscreen focus first-press pictures navigation; do
+for test in fullscreen focus first-press pictures previews navigation; do
   echo "== $test"
   node $test.js > /tmp/che-tv-$test.log 2>&1 || failed=1
   if [ $test = navigation ]; then grep -c . /tmp/che-tv-$test.log; grep ERR /tmp/che-tv-$test.log && failed=1

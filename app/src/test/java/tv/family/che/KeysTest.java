@@ -34,5 +34,9 @@ public class KeysTest {
   double hold(int code, long ms, int every) throws Exception { idle(9000); pos = 100; state(); sent.clear(); View d = a.getWindow().getDecorView(); long t = android.os.SystemClock.uptimeMillis(); d.dispatchKeyEvent(new KeyEvent(t, t, 0, code, 0)); int n = 1; for (long e = 400; e <= ms; e += every) { idle(every); d.dispatchKeyEvent(new KeyEvent(t, t + e, 0, code, n++)); } d.dispatchKeyEvent(new KeyEvent(t, t + ms, 1, code, 0)); idle(1500); return last(); }
   @Test public void holdingSkipsFaster() throws Exception { double one = hold(22, 0, 50), two = hold(22, 2000, 50), slowKeys = hold(22, 2000, 200), four = hold(22, 4000, 50); System.out.println("HOLD tap " + one + ", 2 s " + two + ", 2 s slow remote " + slowKeys + ", 4 s " + four);
     assertEquals(110, one, 1.5); assertTrue(two > 200 && two < 400); assertEquals("same speed on another remote", two, slowKeys, 45); assertTrue(four - 100 > 2 * (two - 100)); assertTrue("not beyond the end " + four, four <= 2665); }
+  @Test public void arrowsSkipWhileTheButtonsAreVisible() throws Exception {
+    pos = 100; state(); key(KeyEvent.KEYCODE_DPAD_RIGHT); assertEquals("right after opening, sent " + sent, 110, last(), 1.5);
+    idle(9000); key(KeyEvent.KEYCODE_DPAD_CENTER); assertTrue("sent " + sent, only("pause")); idle(3000); pos = 100; state();
+    key(KeyEvent.KEYCODE_DPAD_LEFT); assertEquals("while paused, sent " + sent, 90, last(), 1.5); key(KeyEvent.KEYCODE_DPAD_CENTER); assertTrue("OK still continues, sent " + sent, only("play")); }
   @Test public void sameTimeTwiceDoesNotCrash() throws Exception { idle(9000); View d = a.getWindow().getDecorView(); d.dispatchKeyEvent(new KeyEvent(5000, 5000, 0, 22, 0)); d.dispatchKeyEvent(new KeyEvent(5000, 5400, 0, 22, 1)); d.dispatchKeyEvent(new KeyEvent(5000, 5400, 0, 22, 2)); d.dispatchKeyEvent(new KeyEvent(5000, 5450, 1, 22, 0)); idle(1500); assertTrue(last() > 105); }
 }

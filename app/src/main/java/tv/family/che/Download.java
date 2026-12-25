@@ -33,6 +33,26 @@ final class Download {
         return out.toString("UTF-8");
     }
 
+    /** A part of a file. The connection stays open for the next one. */
+    static byte[] part(String address, int from, int length) throws IOException {
+        HttpURLConnection connection = (HttpURLConnection) new URL(address).openConnection();
+        connection.setConnectTimeout(10_000);
+        connection.setReadTimeout(15_000);
+        connection.setRequestProperty("Range", "bytes=" + from + "-" + (from + length - 1));
+        if (connection.getResponseCode() != HttpURLConnection.HTTP_PARTIAL) {
+            connection.disconnect(); // otherwise the whole file would come
+            throw new IOException("answer " + connection.getResponseCode());
+        }
+        byte[] part = new byte[length];
+        try (InputStream in = connection.getInputStream()) {
+            int total = 0;
+            for (int n; total < length && (n = in.read(part, total, length - total)) > 0; ) total += n;
+            if (total < length) throw new IOException("only " + total + " of " + length + " bytes");
+            in.read(); // the end, so that the connection can be used again
+        }
+        return part;
+    }
+
     private static void copy(String address, OutputStream out, long maxBytes, LongConsumer progress)
             throws IOException {
         HttpURLConnection connection = (HttpURLConnection) new URL(address).openConnection();

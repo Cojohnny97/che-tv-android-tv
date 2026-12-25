@@ -20,7 +20,7 @@ Private notes (people, the TV, decisions) are in `CLAUDE.local.md`, which is not
 
 ## Tests
 
-    ./gradlew testDebugUnitTest      # app: keys, history, updates, start test, late pictures, leaving
+    ./gradlew testDebugUnitTest      # app: keys, history, updates, start test, pictures, leaving
     tests/pages/run.sh               # scripts in the page, needs Playwright (see the file)
 
 Both use copies of the site's structure. chetv.ru itself is only reachable from a home connection,

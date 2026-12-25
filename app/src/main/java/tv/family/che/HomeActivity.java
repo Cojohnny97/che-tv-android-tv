@@ -94,6 +94,11 @@ public final class HomeActivity extends Activity {
         buttons = new LinearLayout(this);
         buttons.setClipChildren(false);
         top.addView(buttons);
+        // For questions on the phone: which version is on this TV?
+        TextView version = text(getString(R.string.version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE), 12, GREY);
+        version.setShadowLayer(px(4), 0, 0, Hero.BACKGROUND);
+        version.setPadding(px(12), 0, 0, 0);
+        top.addView(version);
         root.addView(top, new FrameLayout.LayoutParams(-1, -2));
         setContentView(root);
     }

@@ -68,7 +68,9 @@ public final class WatchActivity extends Activity {
     private WebView web;
     private PlayerControlView controls;
     private DefaultTimeBar timeBar;
-    private View topBar;
+    private View topBar, centerControls;
+    private Previews previews;
+    private Filmstrip filmstrip;
     private TextView title, skipHint;
     private Report report;
 
@@ -132,10 +134,19 @@ public final class WatchActivity extends Activity {
         controls.setShowTimeoutMs(CONTROLS_TIMEOUT_MS);
         timeBar = controls.findViewById(androidx.media3.ui.R.id.exo_progress);
         timeBar.addListener(new TimeBar.OnScrubListener() {
-            @Override public void onScrubStart(TimeBar bar, long position) { scrubbing = true; }
-            @Override public void onScrubMove(TimeBar bar, long position) { }
-            @Override public void onScrubStop(TimeBar bar, long position, boolean canceled) { scrubbing = false; }
+            @Override public void onScrubStart(TimeBar bar, long position) {
+                scrubbing = true;
+                showPreviews(position);
+            }
+            @Override public void onScrubMove(TimeBar bar, long position) { showPreviews(position); }
+            @Override public void onScrubStop(TimeBar bar, long position, boolean canceled) {
+                scrubbing = false;
+                hidePreviews();
+            }
         });
+        centerControls = controls.findViewById(androidx.media3.ui.R.id.exo_center_controls);
+        previews = new Previews(FrameDecoder::new, report::add, () -> filmstrip.invalidate());
+        filmstrip = new Filmstrip(this, previews);
         controls.hideImmediately();
 
         title = new TextView(this);
@@ -157,7 +168,10 @@ public final class WatchActivity extends Activity {
         bar.addView(sitePlayer);
         bar.setVisibility(View.GONE);
         topBar = bar;
-        controls.addVisibilityListener(visibility -> topBar.setVisibility(visibility));
+        controls.addVisibilityListener(visibility -> {
+            topBar.setVisibility(visibility);
+            if (visibility != View.VISIBLE) hidePreviews();
+        });
 
         skipHint = new TextView(this);
         skipHint.setText(R.string.skip_hint);
@@ -170,6 +184,7 @@ public final class WatchActivity extends Activity {
         bottom.bottomMargin = (int) (40 * dp);
 
         root.addView(controls, new FrameLayout.LayoutParams(-1, -1));
+        root.addView(filmstrip, new FrameLayout.LayoutParams(-1, -1));
         root.addView(skipHint, bottom);
         root.addView(topBar, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
     }
@@ -208,6 +223,7 @@ public final class WatchActivity extends Activity {
             }
             @Override public void onReady() { pressPlayer.run(); }
             @Override public void onNote(String note) { report.add(note); }
+            @Override public void onPreviews(String id, String address) { previews.found(id, address); }
         });
     }
 
@@ -244,10 +260,12 @@ public final class WatchActivity extends Activity {
         boolean vertical = code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN;
         if (!ok && !sideways && !vertical) return super.dispatchKeyEvent(e);
 
-        // OK pauses and the side arrows seek, wherever the focus is, except on another button.
+        // OK pauses and the side arrows seek, wherever the focus is, except on another button. The
+        // arrows also do so on the round buttons in the middle: one of them is always selected at first.
         View focus = root.findFocus();
         boolean onButton = controls.isFullyVisible() && focus != timeBar
-                && (isInside(focus, controls) || isInside(focus, topBar));
+                && (isInside(focus, controls) || isInside(focus, topBar))
+                && !(sideways && isInside(focus, centerControls));
         if (onButton || ok && scrubbing) {
             boolean handled = super.dispatchKeyEvent(e);
             if (nativeControls()) showControls(); // restart the auto-hide timer
@@ -297,6 +315,22 @@ public final class WatchActivity extends Activity {
         if (e.getRepeatCount() == 0) return WebPlayer.SEEK_MS;
         float held = (e.getEventTime() - e.getDownTime()) / 1000f;
         return Math.max(1, (long) (Math.min(300, 40 + 60 * held) * since)); // the time bar refuses 0
+    }
+
+    /** Shows where the skip leads. Without pictures the time bar has to do, as before. */
+    private void showPreviews(long position) {
+        if (!isEpisode(lastState)) return;
+        previews.update(lastState);
+        previews.hurry(position);
+        if (!previews.isReady(lastState)) return;
+        filmstrip.show(position);
+        centerControls.setVisibility(View.INVISIBLE);
+    }
+
+    private void hidePreviews() {
+        previews.relax();
+        filmstrip.hide();
+        centerControls.setVisibility(View.VISIBLE);
     }
 
     private static boolean isInside(View view, View parent) {
@@ -486,6 +520,7 @@ public final class WatchActivity extends Activity {
         lookUp(state);
         resumeIfKnown(state);
         enlargeIfWanted(state);
+        if (resumed && isEpisode(state)) previews.update(state);
         long now = SystemClock.elapsedRealtime();
         if (running && now - lastSave > SAVE_EVERY_MS) saveHistory();
         if (running && now - lastThumbnail > THUMBNAIL_EVERY_MS) takeThumbnail(now);
@@ -760,6 +795,7 @@ public final class WatchActivity extends Activity {
         releaseArrows();
         saveHistory();
         bridge.send("pause");
+        previews.stop();
         web.onPause();
         CookieManager.getInstance().flush();
         super.onPause();

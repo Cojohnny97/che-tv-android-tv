@@ -50,6 +50,8 @@ final class PlayerBridge {
         /** The player knows that the next press means full screen. */
         void onReady();
         void onNote(String note);
+        /** Where the list of single pictures of this video is. */
+        default void onPreviews(String id, String address) { }
     }
 
     private JavaScriptReplyProxy frame;
@@ -76,6 +78,9 @@ final class PlayerBridge {
                                     (float) json.optDouble("y"));
                         } else if (json.has("ready")) {
                             listener.onReady();
+                        } else if (json.has("previews")) {
+                            String address = json.getString("previews");
+                            if (address.startsWith("https://")) listener.onPreviews(json.optString("id"), address);
                         } else {
                             State state = new State(json);
                             frame = replyProxy;
@@ -85,8 +90,8 @@ final class PlayerBridge {
                         // Not from player.js.
                     }
                 });
-        for (String script : new String[] { "layout.js", "pictures.js", "quality.js", "player.js", "episodes.js",
-                "nav.js" }) {
+        for (String script : new String[] { "layout.js", "pictures.js", "quality.js", "previews.js", "player.js",
+                "episodes.js", "nav.js" }) {
             WebViewCompat.addDocumentStartJavaScript(webView,
                     readAsset(webView.getContext(), script), everywhere);
         }
