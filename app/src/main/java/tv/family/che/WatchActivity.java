@@ -60,6 +60,8 @@ public final class WatchActivity extends Activity {
     private static final long SAVE_EVERY_MS = 10_000;
     private static final long THUMBNAIL_EVERY_MS = 60_000;
     private static final int CONTROLS_TIMEOUT_MS = 4000;
+    /** Longer than Android's long press, so that a slow press of Back still goes only one page back. */
+    private static final long HOLD_BACK_MS = 700;
 
     private final PlayerBridge bridge = new PlayerBridge();
     private final WebPlayer player = new WebPlayer(bridge);
@@ -84,7 +86,7 @@ public final class WatchActivity extends Activity {
     private boolean left, right, up, down;
 
     private SharedPreferences settings;
-    private boolean jumpBetweenObjects, jumpUnavailable, okPressed;
+    private boolean jumpBetweenObjects, jumpUnavailable, okPressed, holdExplained;
     /** Where the time bar is while skipping, and where it would be if it did not go from picture to picture. */
     private long skipTo, skipWish;
     private long jumpSent, lastSkip;
@@ -114,6 +116,7 @@ public final class WatchActivity extends Activity {
         report = new Report(this);
         settings = getSharedPreferences("settings", MODE_PRIVATE);
         jumpBetweenObjects = settings.getBoolean("jump", true);
+        holdExplained = settings.getBoolean("backHeld", false);
         report.add("version " + BuildConfig.VERSION_NAME + ", Android " + Build.VERSION.RELEASE + ", " + Build.MODEL);
         root = new CursorLayout(this);
         root.setBackgroundColor(Color.BLACK);
@@ -237,7 +240,19 @@ public final class WatchActivity extends Activity {
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
+        if (e.getKeyCode() == KeyEvent.KEYCODE_BACK && holdsBack(e)) return true;
         return nativeControls() ? playerKey(e) : pageKey(e);
+    }
+
+    /** Holding Back leads to the start screen at once, from every page and out of a video. */
+    private boolean holdsBack(KeyEvent e) {
+        if (isFinishing()) return true; // still held, or released only now
+        if (e.getAction() != KeyEvent.ACTION_DOWN || e.getRepeatCount() == 0
+                || e.getEventTime() - e.getDownTime() < HOLD_BACK_MS) return false;
+        settings.edit().putBoolean("backHeld", true).apply();
+        report.add("Back is held: start screen");
+        finish();
+        return true;
     }
 
     private boolean playerKey(KeyEvent e) {
@@ -517,8 +532,17 @@ public final class WatchActivity extends Activity {
     private void goBack() {
         if (siteUi) setSiteUi(false);
         else if (fullscreenView != null) leaveFullscreen();
-        else if (web.canGoBack()) web.goBack();
-        else finish(); // back to the start screen
+        else if (web.canGoBack()) {
+            web.goBack();
+            explainHolding();
+        } else finish(); // back to the start screen
+    }
+
+    /** Someone goes back page by page: tells once per visit that there is a shorter way, until it was used. */
+    private void explainHolding() {
+        if (holdExplained) return;
+        holdExplained = true;
+        Toast.makeText(this, R.string.hold_back, Toast.LENGTH_LONG).show();
     }
 
     // ---- Video state, resume and history -------------------------------------------------

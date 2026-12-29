@@ -24,12 +24,12 @@ Private notes (people, the TV, decisions) are in `CLAUDE.local.md`, which is not
     tests/pages/run.sh               # scripts in the page, needs Playwright (see the file)
 
 Both use copies of the site's structure. chetv.ru itself is only reachable from a home connection,
-so the real site can only be checked on a TV or in the browser. The Android emulator in the cloud
-could show the start screen and install updates, but its WebView crashed with every page.
+so the real site can only be checked on a TV, in the browser or in the emulator on the Mac
+(`MAINTENANCE.md`, "Without a TV"). In the cloud the emulator's WebView crashed with every page.
 
 ## Good to know
 
 - `am force-stop tv.family.che` before the start test, and to make the app ask for updates at once.
-- adb can only send a tap or a long press with one repeat. Holding an arrow for some seconds has to
-  be tried with a real remote.
+- adb can only send a tap or a long press with one repeat. Holding a key for some seconds has to be
+  tried with a real remote, or with the virtual one in the emulator.
 - The site remembers the position in an episode by itself; the app only jumps if the site starts at 0.

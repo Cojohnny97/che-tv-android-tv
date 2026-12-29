@@ -37,11 +37,14 @@ The pictures are the site's own previews (`Pictures.java`). Which episode is pla
 | Arrows | select the next object, or move the pointer | show the controls; left/right: 10 seconds back/forward, held: faster and faster, also while paused. With pictures it goes from picture to picture, so the first press can be 5 to 15 seconds |
 | OK | click; on the video: full screen, also while it is still loading; on an episode: opens it in full screen; held: switch between objects and pointer | pause / continue, or press the selected control |
 | Back | previous page, then the start screen | hide the controls, then leave full screen |
+| Back, held for about a second | the start screen at once | the start screen at once; the video continues there later |
 | Channel up/down | scroll half a page | – |
 | Menu | – | switch to the site's own player |
 
 The button "Плеер сайта" (top right, visible with the controls) shows the site's own player
 with the pointer, for example to choose the quality. Back returns to the native controls.
+
+Whoever goes back page by page is told once per visit that Back can be held, until it has been used once.
 
 ## Install on the TV
 

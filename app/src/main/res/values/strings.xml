@@ -11,6 +11,7 @@
     <string name="cancel">Отмена</string>
     <string name="mode_objects">Стрелки выбирают видео и кнопки. Удерживайте OK, чтобы включить указатель</string>
     <string name="mode_pointer">Стрелки двигают указатель. Удерживайте OK, чтобы выбирать видео и кнопки</string>
+    <string name="hold_back">Удерживайте кнопку «Назад», чтобы сразу вернуться на начальный экран</string>
     <string name="skip_hint">OK – пропустить рекламу</string>
     <string name="site_player">Плеер сайта</string>
     <string name="update_button">Обновить до %s</string>

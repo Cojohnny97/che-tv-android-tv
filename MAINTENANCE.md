@@ -105,6 +105,7 @@ real TV. Taking a picture out of a real video (`FrameDecoder`) can only be tried
 | `PreviewsTest` | the pictures while skipping: which ones, in which order, the video first |
 | `WatchTest` | opening videos, full screen, what gets into the list |
 | `AwayTest` | leaving the app while a video loads or plays |
+| `BackTest` | Back: one step back, held: the start screen |
 | `LateTest` | the site's pictures wait until the video runs |
 | `UpdateTest` | finding and installing updates, the start test |
 | `tests/pages/*.js` | the scripts in `app/src/main/assets`, on copies of the site's pages in `tests/pages/web` |
@@ -116,7 +117,20 @@ The page tests depend a little on the speed of the computer, so `run.sh` repeats
 see which test failed on GitHub, open the run under "Actions" while logged in.
 
 The tests use copies of the site. chetv.ru answers automated requests with an error (403), so the real site
-can only be checked on a TV or in a normal browser.
+can only be checked on a TV, in the emulator (below) or in a normal browser.
+
+### Without a TV
+
+The Android emulator on a Mac shows the real site and plays its videos (tried with Android 16, `arm64-v8a`,
+1920x1080, 320 dpi, `-gpu host`), if the Mac is at home. It is no TV: speed, picture quality and the keys of
+a certain remote can only be judged on one. The first arrow only switches from touch to keys.
+
+adb cannot hold a key. A virtual remote can; its keys take the same way as those of a real one:
+
+    mkfifo /tmp/remote; (exec 3<>/tmp/remote; adb -s emulator-5554 shell uinput - <&3) &
+    echo '{"id":1,"command":"register","name":"TV Remote","vid":1,"pid":1,"bus":"bluetooth","configuration":[{"type":"UI_SET_EVBIT","data":["EV_KEY"]},{"type":"UI_SET_KEYBIT","data":["KEY_BACK","KEY_SELECT","KEY_UP","KEY_DOWN","KEY_LEFT","KEY_RIGHT"]}]}' > /tmp/remote
+    key() { echo "{\"id\":1,\"command\":\"inject\",\"events\":[\"EV_KEY\",\"KEY_$1\",$2,\"EV_SYN\",\"SYN_REPORT\",0]}" > /tmp/remote; }
+    key BACK 1; sleep 1.5; key BACK 0       # hold Back; SELECT is OK
 
 ### On the TV
 
@@ -128,10 +142,11 @@ Worth trying after a bigger change:
 4. Left and right skip 10 seconds; held, faster and faster; also while paused. The row of pictures appears,
    and the video goes on exactly at the picture and the time in the middle. Try it right after the start too.
 5. Back: hides the controls, leaves full screen, then the page, then the start screen with the same video selected.
+   Held for a second, on the site and in a video: the start screen at once, without sound.
 6. "Все шоу": arrows on the site, open a show, start an episode.
 7. Home button while a video is still loading: no sound may start.
 
-Keys can be sent from the computer, but only as single presses. Holding an arrow for some seconds needs the
+Keys can be sent from the computer, but only as single presses. Holding a key for some seconds needs the
 real remote.
 
     adb -s DEVICE shell input keyevent KEYCODE_DPAD_RIGHT       # also _LEFT _UP _DOWN _CENTER, KEYCODE_BACK
