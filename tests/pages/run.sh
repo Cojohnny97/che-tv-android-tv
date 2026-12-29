@@ -13,7 +13,7 @@ passes() {
   if [ $1 = navigation ]; then ! grep ERR /tmp/che-tv-$1.log; else grep -q '^all passed' /tmp/che-tv-$1.log; fi
 }
 failed=0
-for test in ${*:-fullscreen ending focus first-press pictures previews stream navigation}; do
+for test in ${*:-fullscreen ending focus first-press pictures previews stream offline navigation}; do
   if passes $test; then echo "== $test: passed"
   elif grep -E 'FAIL|ERR|Error' /tmp/che-tv-$test.log; echo "== $test: failed, once more"; passes $test; then echo "== $test: passed the second time"
   elif grep -E 'FAIL|ERR|Error' /tmp/che-tv-$test.log; passes $test; then echo "== $test: passed the third time"

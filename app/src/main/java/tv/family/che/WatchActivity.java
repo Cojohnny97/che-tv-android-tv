@@ -809,7 +809,9 @@ public final class WatchActivity extends Activity {
     private void followProgram(PlayerBridge.State state) {
         // An ad can come from a frame without a number.
         if (program == null || !state.id.isEmpty() && !state.id.equals(program.video)) {
-            if (state.isRunning()) bridge.send("pause"); // the site goes on by itself, behind the curtain
+            // The site goes on by itself. Its next episode is not what comes next in the schedule.
+            if (program != null && placed) nextProgram();
+            else if (state.isRunning()) bridge.send("pause");
             return;
         }
         if (!isEpisode(state)) {
@@ -821,6 +823,7 @@ public final class WatchActivity extends Activity {
         }
         if (state.id.isEmpty()) return;
         if (!placed) {
+            if (!"playing".equals(state.name)) return; // too early, the site would start it at 0 again
             placed = true;
             placeMs = program.startAt(state.durationMs);
             if (Math.abs(state.positionMs - placeMs) > 5000) bridge.send("seek:" + placeMs / 1000f);
@@ -1076,7 +1079,8 @@ public final class WatchActivity extends Activity {
         }
 
         private void showError(WebView view, String url, String reason) {
-            view.loadUrl("file:///android_asset/offline.html?url=" + Uri.encode(url) + "&err=" + Uri.encode(reason));
+            view.loadUrl("file:///android_asset/offline.html?url=" + Uri.encode(url) + "&err=" + Uri.encode(reason)
+                    + "&lang=" + Language.current(WatchActivity.this));
         }
 
         @Override public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {

@@ -23,7 +23,7 @@ final class Language {
         settings(context).edit().putString("language", other).apply();
     }
 
-    private static String current(Context context) { return settings(context).getString("language", RUSSIAN); }
+    static String current(Context context) { return settings(context).getString("language", RUSSIAN); }
 
     private static android.content.SharedPreferences settings(Context context) {
         return context.getSharedPreferences("settings", Context.MODE_PRIVATE);

@@ -9,6 +9,7 @@ import android.content.Intent;
 import android.os.Looper;
 import android.view.KeyEvent;
 import android.view.View;
+import android.webkit.ValueCallback;
 import android.webkit.WebView;
 import android.widget.FrameLayout;
 
@@ -87,6 +88,17 @@ public class ProgramTest {
         listener.onState(new PlayerBridge.State(new JSONObject().put("s", name).put("id", "843/" + video).put("t", at).put("d", seconds).put("r", 1)));
     }
 
+    /** Runs for a while and is paused. If the app asks the page what this is, it gets an answer. */
+    private void seen(String video) throws Exception {
+        PlayerBridge.Listener listener = ReflectionHelpers.getField((Object) ReflectionHelpers.getField(activity, "bridge"), "listener");
+        listener.onState(new PlayerBridge.State(new JSONObject().put("s", "playing").put("id", "843/" + video)
+                .put("title", video + " выпуск").put("t", 700).put("d", 1200).put("r", 1)));
+        ValueCallback<String> answer = Shadows.shadowOf(web).getLastEvaluatedJavascriptCallback();
+        if (answer != null) answer.onReceiveValue("{\"page\":\"https://chetv.ru/show/y\",\"show\":\"y\"}");
+        play(video, "paused", 710, 1200);
+        play(video, "playing", 710, 1200);
+    }
+
     /** An ad comes from another frame, which has no number. */
     private void ad(int second) throws Exception {
         PlayerBridge.Listener listener = ReflectionHelpers.getField((Object) ReflectionHelpers.getField(activity, "bridge"), "listener");
@@ -145,6 +157,26 @@ public class ProgramTest {
         assertTrue("begins at its beginning, sent " + sent, sent.contains("seek:0.0"));
     }
 
+    /** The site begins its own next episode in the same player, sometimes before this one is over. */
+    @Test public void theSitesOwnNextEpisodeIsNotShown() throws Exception {
+        watch();
+        play("67", "playing", 1190, 1200);
+        sent.clear();
+        play("68", "playing", 0, 1300);
+        assertTrue(covered());
+        assertEquals("nothing is heard", "pause", sent.get(0));
+        play("68", "playing", 1, 1300);
+        loaded("1007");
+    }
+
+    @Test public void jumpsOnlyOnceTheVideoIsRunning() throws Exception {
+        open();
+        play("67", "buffering", 0, 1200);
+        assertEquals("the site would begin at 0 again", "[]", sent.toString());
+        play("67", "playing", 0, 1200);
+        assertTrue(sent.toString(), sent.get(0).startsWith("seek:6") || sent.get(0).startsWith("seek:5"));
+    }
+
     @Test public void theWatchedListDoesNotMoveTheStream() throws Exception {
         History.Entry entry = new History.Entry();
         entry.id = "843/67"; entry.page = "https://chetv.ru/show/x"; entry.show = entry.title = "x"; entry.image = "";
@@ -154,6 +186,24 @@ public class ProgramTest {
         play("67", "playing", 1, 1200);
         assertEquals("only one jump: " + sent, 1, sent.size());
         assertFalse(sent.contains("seek:90.0"));
+    }
+
+    /** An evening with the channel is many videos nobody has chosen; they would fill the start screen. */
+    @Test public void whatRunsOnTheChannelIsNotOnTheStartScreen() throws Exception {
+        History.Entry entry = new History.Entry();
+        entry.id = "843/67"; entry.page = "https://chetv.ru/show/x"; entry.show = entry.title = "x"; entry.image = "";
+        entry.positionMs = 90_000; entry.durationMs = 1_200_000;
+        watch();
+        new History(activity).save(entry); // watched before, without the channel
+        seen("67");
+        play("67", "ended", 1200, 1200);
+        loaded("1007");
+        play("1007", "playing", 1, 1200);
+        seen("1007");
+        List<History.Entry> list = new History(activity).list();
+        assertEquals("only what was chosen", 1, list.size());
+        assertEquals("843/67", list.get(0).id);
+        assertEquals("continues where it was left without the channel", 90_000, list.get(0).positionMs);
     }
 
     @Test public void blockedVideoIsLeftOut() throws Exception {
