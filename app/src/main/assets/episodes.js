@@ -49,6 +49,9 @@
     e.source.postMessage({ cheTv: 'episode', id: next.id }, '*'); // for player.js and previews.js
   }, true);
 
+  // Another episode on the page that is already open: without this only the address would change.
+  window.addEventListener('hashchange', function () { if (/[#&]chetv=/.test(location.hash)) location.reload(); });
+
   function text(selector, root) {
     var e = (root || document).querySelector(selector);
     return e ? e.textContent.replace(/\s+/g, ' ').trim() : '';

@@ -207,6 +207,15 @@
     note('the next episode waits for the end of this one');
   }, 500);
 
+  // For some videos the owner of the rights has excluded other countries. The player then says "Код ошибки: 102
+  // ... Это видео нельзя посмотреть в твоей стране" instead of starting.
+  if (episode) var asking = setInterval(function () {
+    if (current) return clearInterval(asking);
+    if (!document.body || !/Код ошибки:?\s*102|в (?:твоей|вашей) стране/i.test(document.body.innerText)) return;
+    clearInterval(asking);
+    window.cheTv.postMessage(JSON.stringify({ blocked: episode[1] }));
+  }, 700);
+
   function note(text) { try { window.cheTv.postMessage(JSON.stringify({ note: text })); } catch (e) {} }
 
   // For the report: how the page around the video is built, without scripts, styles and addresses' parameters.

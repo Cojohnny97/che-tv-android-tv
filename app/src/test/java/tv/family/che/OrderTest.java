@@ -4,7 +4,7 @@ import android.content.Intent; import android.os.Looper; import android.view.*; 
 import org.json.JSONObject; import org.junit.*; import org.junit.runner.RunWith; import org.robolectric.*; import org.robolectric.android.controller.ActivityController; import org.robolectric.annotation.Config;
 @RunWith(RobolectricTestRunner.class) @Config(sdk = 34, qualifiers = "w960dp-h540dp-land-television-xhdpi")
 public class OrderTest {
-  static Object get(Object o, String n) throws Exception { Field f = o.getClass().getDeclaredField(n); f.setAccessible(true); return f.get(o); }
+  static Object get(Object o, String n) { return org.robolectric.util.ReflectionHelpers.getField(o, n); }
   List<String> rows(HomeActivity a) throws Exception { LinearLayout p = (LinearLayout) get(a, "page"); List<String> r = new ArrayList<>(); for (int i = 0; i < p.getChildCount(); i++) if (p.getChildAt(i) instanceof TextView) r.add("" + ((TextView) p.getChildAt(i)).getText()); return r; }
   void state(PlayerBridge.Listener l, String s, String id, double t) throws Exception { l.onState(new PlayerBridge.State(new JSONObject().put("s", s).put("id", id).put("t", t).put("d", 2622).put("r", 1).put("title", "x"))); }
   /** Watches like on the TV: the start screen is paused, the video runs, back returns. */

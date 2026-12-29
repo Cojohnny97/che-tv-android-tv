@@ -52,6 +52,8 @@ final class PlayerBridge {
         void onNote(String note);
         /** Where the list of single pictures of this video is. */
         default void onPreviews(String id, String address) { }
+        /** The player says that this video may not be watched in this country. */
+        default void onBlocked(String id) { }
     }
 
     private JavaScriptReplyProxy frame;
@@ -78,6 +80,8 @@ final class PlayerBridge {
                                     (float) json.optDouble("y"));
                         } else if (json.has("ready")) {
                             listener.onReady();
+                        } else if (json.has("blocked")) {
+                            listener.onBlocked(json.getString("blocked"));
                         } else if (json.has("previews")) {
                             String address = json.getString("previews");
                             if (address.startsWith("https://")) listener.onPreviews(json.optString("id"), address);

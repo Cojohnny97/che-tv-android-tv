@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Че ТВ</string>
+    <string name="app_name" translatable="false">Че ТВ</string>
     <string name="version">Версия %1$s (%2$d)</string>
+    <!-- The button names the other language, in that language. -->
+    <string name="other_language">Deutsch</string>
     <string name="open_shows">Все шоу</string>
+    <string name="open_schedule">Сегодня на Че</string>
     <string name="recent_empty">Здесь появятся видео, которые вы смотрели</string>
     <string name="resume_at">Продолжить с %s</string>
     <string name="watched">Просмотрено</string>
@@ -22,4 +25,32 @@
     <string name="update_loading">Загрузка: %d %%</string>
     <string name="update_installing">Установка…</string>
     <string name="update_failed">Не получилось обновить. Попробуйте позже.</string>
+
+    <!-- The schedule -->
+    <string name="watch_now">Смотреть эфир</string>
+    <string name="today">Сегодня, %s</string>
+    <string name="tomorrow">Завтра, %s</string>
+    <string name="schedule_keys">OK – смотреть. Удерживайте OK – страница шоу</string>
+    <string name="schedule_loading">Загружаем программу…</string>
+    <string name="schedule_failed">Не получилось загрузить программу</string>
+    <string name="try_again">Повторить</string>
+    <string name="on_air">В эфире</string>
+    <string name="on_air_now">Сейчас в эфире</string>
+    <string name="on_air_other">Сейчас в эфире. Покажем другой выпуск</string>
+    <string name="on_air_blocked">Сейчас в эфире, но в вашей стране смотреть нельзя</string>
+    <string name="on_air_missing">Сейчас в эфире, но на сайте этого нет</string>
+    <string name="watch">Смотреть</string>
+    <string name="watch_other">Этого выпуска на сайте нет, покажем другой</string>
+    <string name="watch_further">Продолжить</string>
+    <string name="blocked">Недоступно</string>
+    <string name="blocked_here">В вашей стране смотреть нельзя</string>
+    <string name="missing">Нет на сайте</string>
+    <string name="missing_here">На сайте этого нет</string>
+
+    <!-- The channel's programme as one stream -->
+    <string name="stream_loading">Сейчас начнётся…</string>
+    <string name="stream_missed">«%s» здесь недоступно, показываем следующее</string>
+    <string name="stream_nothing">Не получилось включить эфир</string>
+    <string name="stream_again">Нажмите OK, чтобы попробовать ещё раз</string>
+    <string name="next_program">Следующая передача</string>
 </resources>

@@ -19,7 +19,7 @@ import android.widget.TextView;
 
 import java.io.File;
 
-/** The upper part of the start screen: a large picture of the selected video, and where it continues. */
+/** The upper part of the screen: a large picture of the selected video, and where it continues. */
 final class Hero extends FrameLayout {
     static final int BACKGROUND = 0xFF0F1115, ACCENT = 0xFFE8532B;
     /** The picture waits until the selection rests, so that moving quickly past videos stays smooth. */
@@ -65,31 +65,38 @@ final class Hero extends FrameLayout {
         addView(texts, place);
     }
 
-    /** Shows the texts at once and the picture a moment later. */
     void select(History.Entry entry, File picture) {
-        show.setText(entry.show);
-        show.setTextSize(entry.show.length() > 18 ? 34 : 46);
-        episode.setText(entry.title);
-        episode.setVisibility(entry.title.equals(entry.show) ? GONE : VISIBLE);
-        resume.setText(entry.isFinished() ? getContext().getString(R.string.watched)
-                : getContext().getString(R.string.resume_at, DateUtils.formatElapsedTime(entry.positionMs / 1000)));
-        resume.setCompoundDrawablesRelativeWithIntrinsicBounds(entry.isFinished() ? 0 : R.drawable.ic_play, 0, 0, 0);
-        bar.setPart(part(entry));
+        String line = entry.isFinished() ? getContext().getString(R.string.watched)
+                : getContext().getString(R.string.resume_at, DateUtils.formatElapsedTime(entry.positionMs / 1000));
+        select(entry.id, entry.show, entry.title, line, entry.isFinished() ? 0 : R.drawable.ic_play, part(entry),
+                entry.image, picture);
+    }
+
+    /** Shows the texts at once and the picture a moment later. Without a part there is no bar. */
+    void select(String id, String name, String title, String line, int icon, float part, String image, File picture) {
+        show.setText(name);
+        show.setTextSize(name.length() > 18 ? 34 : 46);
+        episode.setText(title);
+        episode.setVisibility(title.isEmpty() || title.equals(name) ? GONE : VISIBLE);
+        resume.setText(line);
+        resume.setCompoundDrawablesRelativeWithIntrinsicBounds(icon, 0, 0, 0);
+        bar.setPart(part);
+        bar.setVisibility(part < 0 ? GONE : VISIBLE);
         position.setVisibility(VISIBLE);
-        if (entry.id.equals(shown)) return;
-        shown = entry.id;
+        if (id.equals(shown)) return;
+        shown = id;
         int mine = ++request;
         removeCallbacks(waiting);
-        waiting = () -> Pictures.load(entry.image, picture, px(PICTURE_WIDTH), bitmap -> {
+        waiting = () -> Pictures.load(image, picture, px(PICTURE_WIDTH), bitmap -> {
             if (mine == request) fadeTo(bitmap);
         });
         postDelayed(waiting, REST_MS);
     }
 
-    /** Nothing has been watched yet. */
-    void welcome() {
+    /** Only a text, for example while nothing has been watched yet. */
+    void message(String text) {
         clear();
-        show.setText(R.string.recent_empty);
+        show.setText(text);
         show.setTextSize(24);
         episode.setVisibility(GONE);
         position.setVisibility(GONE);

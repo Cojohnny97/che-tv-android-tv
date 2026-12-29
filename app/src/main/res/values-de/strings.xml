@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="version">Version %1$s (%2$d)</string>
+    <string name="other_language">Русский</string>
+    <string name="open_shows">Alle Shows</string>
+    <string name="open_schedule">Heute auf Che</string>
+    <string name="recent_empty">Hier erscheinen die Videos, die du angesehen hast</string>
+    <string name="resume_at">Weiter ab %s</string>
+    <string name="watched">Angesehen</string>
+    <string name="remove_question">Dieses Video aus der Liste entfernen?</string>
+    <string name="remove">Entfernen</string>
+    <string name="cancel">Abbrechen</string>
+    <string name="mode_objects">Die Pfeile wählen Videos und Tasten aus. OK gedrückt halten für den Zeiger</string>
+    <string name="mode_pointer">Die Pfeile bewegen den Zeiger. OK gedrückt halten, um Videos und Tasten auszuwählen</string>
+    <string name="hold_back">Zurück-Taste gedrückt halten führt direkt zum Startbildschirm</string>
+    <string name="skip_hint">OK – Werbung überspringen</string>
+    <string name="site_player">Player der Website</string>
+    <string name="update_button">Update auf %s</string>
+    <string name="update_title">Neue Version %s</string>
+    <string name="update_question">App aktualisieren? Sie schließt sich von selbst. Nach einer Minute kannst du sie wieder öffnen.</string>
+    <string name="update_yes">Aktualisieren</string>
+    <string name="update_later">Später</string>
+    <string name="update_loading">Download: %d %%</string>
+    <string name="update_installing">Wird installiert…</string>
+    <string name="update_failed">Das Update hat nicht geklappt. Bitte später noch einmal versuchen.</string>
+
+    <string name="watch_now">Programm einschalten</string>
+    <string name="today">Heute, %s</string>
+    <string name="tomorrow">Morgen, %s</string>
+    <string name="schedule_keys">OK – ansehen. OK gedrückt halten – Seite der Show</string>
+    <string name="schedule_loading">Programm wird geladen…</string>
+    <string name="schedule_failed">Das Programm konnte nicht geladen werden</string>
+    <string name="try_again">Noch einmal</string>
+    <string name="on_air">Läuft jetzt</string>
+    <string name="on_air_now">Läuft gerade</string>
+    <string name="on_air_other">Läuft gerade. Wir zeigen eine andere Folge</string>
+    <string name="on_air_blocked">Läuft gerade, ist aber in deinem Land gesperrt</string>
+    <string name="on_air_missing">Läuft gerade, fehlt aber auf der Website</string>
+    <string name="watch">Ansehen</string>
+    <string name="watch_other">Diese Folge fehlt auf der Website, wir zeigen eine andere</string>
+    <string name="watch_further">Weiterschauen</string>
+    <string name="blocked">Gesperrt</string>
+    <string name="blocked_here">In deinem Land gesperrt</string>
+    <string name="missing">Nicht verfügbar</string>
+    <string name="missing_here">Fehlt auf der Website</string>
+
+    <string name="stream_loading">Geht gleich los…</string>
+    <string name="stream_missed">„%s“ ist hier nicht verfügbar, weiter mit der nächsten Sendung</string>
+    <string name="stream_nothing">Das Programm lässt sich gerade nicht einschalten</string>
+    <string name="stream_again">OK drücken, um es noch einmal zu versuchen</string>
+    <string name="next_program">Nächste Sendung</string>
+</resources>

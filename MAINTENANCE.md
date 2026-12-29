@@ -106,6 +106,9 @@ real TV. Taking a picture out of a real video (`FrameDecoder`) can only be tried
 | `WatchTest` | opening videos, full screen, what gets into the list |
 | `AwayTest` | leaving the app while a video loads or plays |
 | `BackTest` | Back: one step back, held: the start screen |
+| `StreamTest` | the channel's programme: which video comes when and from where, what is left out |
+| `ProgramTest` | the same on the screen: nothing of the site is seen in between, keys, breaks, failures |
+| `GuideTest` | the schedule with its marks, and the two languages |
 | `LateTest` | the site's pictures wait until the video runs |
 | `UpdateTest` | finding and installing updates, the start test |
 | `tests/pages/*.js` | the scripts in `app/src/main/assets`, on copies of the site's pages in `tests/pages/web` |
@@ -145,6 +148,8 @@ Worth trying after a bigger change:
    Held for a second, on the site and in a video: the start screen at once, without sound.
 6. "Все шоу": arrows on the site, open a show, start an episode.
 7. Home button while a video is still loading: no sound may start.
+8. "Сегодня на Че": what is on now is selected. OK plays it, Back leads to the schedule. Leave it for some
+   minutes: it comes back with what is on by then.
 
 Keys can be sent from the computer, but only as single presses. Holding a key for some seconds needs the
 real remote.
@@ -177,13 +182,13 @@ Then on a TV: the app asks at most every six hours. To make it ask at once, clos
 
 ### Version numbers
 
-`app/build.gradle` has `versionCode 300 + number` and `versionName "2.4.$number"`. The number is that of the
+`app/build.gradle` has `versionCode 400 + number` and `versionName "2.5.$number"`. The number is that of the
 release run on GitHub and goes up by itself. Failed runs count too, so there can be gaps.
 
-For a bigger step raise both, for example to `400 + number` and `"2.5.$number"`. The number does not start
+For a bigger step raise both, for example to `500 + number` and `"2.6.$number"`. The number does not start
 again. `versionCode` must never become smaller, or Android refuses the update.
 
-The start screen shows both beside the button, for example "Версия 2.4.3 (303)".
+The start screen shows both beside the buttons, for example "Версия 2.5.9 (409)".
 
 Do not rename `release.yml`: the numbers would start again at 1.
 
@@ -197,7 +202,7 @@ Until that is out, delete the bad release on GitHub, so that no more TVs are off
 
 ## Something does not work
 
-First ask which version it is. The start screen shows it in small letters beside the button.
+First ask which version it is. The start screen shows it in small letters beside the buttons.
 
 Then get the app's own report. It begins anew each time the site is opened, so fetch it right after the problem:
 
@@ -223,6 +228,9 @@ It contains the addresses of the videos. Do not publish it, and replace them bef
 | No pictures while skipping | the report has lines with "previews": how many, or why not. No such line: `previews.js` did not find the list. After an error ("yet") the app tries again |
 | Only 720p | `quality.js`; the report has lines with "qualities" and "picture is" |
 | Ads or banners appear | add the network to `AdBlocker.java` |
+| "Не получилось загрузить программу" | no connection, or `chetv.ru/api/schedule?data[date]=2026-12-30` has changed: `Schedule.java` |
+| The stream skips a lot, or "Не получилось включить эфир" | the report has lines with "PROGRAM", "skipped" and "is not shown here" |
+| A programme is marked as blocked although it plays, or the other way round | corrects itself as soon as the stream comes to it; blocked ones are tried again after two weeks. The player's message is recognised in `player.js` |
 
 ### When the site has changed
 
@@ -238,6 +246,8 @@ The app depends on these parts of the site:
   this countdown (`CountdownProgress…closeBtn`), so that the episode is shown to its end.
 - The player keeps its address when it goes on to the next episode. It announces it to the page with the message
   `new_track`; the number in it is also on the episode's card (`data-vm-id`).
+- The schedule comes as JSON, one TV day at a time, from about 6:20 to 6:20 in Moscow. `time_end` is the end of
+  the first episode, not of the block. The episodes' addresses are numbered.
 
 The report contains an outline of the page and of the player. Change the copy in `tests/pages/web` first, so
 that a test fails, then the script.
@@ -246,7 +256,11 @@ that a test fails, then the script.
 
 | File | Task |
 |---|---|
-| `HomeActivity`, `Hero` | start screen, and the large picture on it |
+| `HomeActivity` | start screen |
+| `GuideActivity` | the schedule |
+| `BrowseActivity`, `Hero` | what both have in common: buttons, rows of videos, and the large picture |
+| `Schedule`, `Stream`, `Availability` | the channel's programme: what is on, which video to play, what is blocked |
+| `Language` | Russian or German |
 | `WatchActivity` | the website, the remote control, full screen, the list |
 | `PlayerBridge`, `WebPlayer` | connect the site's video with Android's player controls |
 | `Previews`, `FrameDecoder` | load the pictures for skipping, take them out of the video |
@@ -281,6 +295,8 @@ The way of a key press in full screen: `WatchActivity.playerKey` → the Android
 - The site remembers the position in an episode itself. The app only jumps if the site starts at 0.
 - Removing the selected view makes Android select another one for a moment, which looks like a choice.
 - While the player controls fade out, Android selects the settings button, because it disappears last.
+- Every screen needs `Language.wrap`, otherwise it appears in the TV's language. A new text belongs into
+  `values` and `values-de`.
 - The TV has little memory. Large pictures are released when a video opens.
 
 ## Keep up to date

@@ -11,7 +11,11 @@ find problems: [MAINTENANCE.md](MAINTENANCE.md).
   row with its episodes, the one watched last on the left. The selected video is shown large above
   the rows; when the app opens, that is the one watched last. A video opens in full screen where it
   was left. Hold OK on a video to remove it. The list is stored only on the TV. The app's version is
-  shown in small letters beside the button.
+  shown in small letters beside the buttons.
+- **Today on Че** ("Сегодня на Че"): what the channel broadcasts today and tomorrow, at the TV's own time,
+  and its programme as one stream, see [below](#the-channels-programme).
+- **Language:** the button at the top right of the start screen switches the app's own texts between Russian
+  and German. Russian is the default, whatever the TV is set to. Names of shows and the site stay Russian.
 - **Website:** the arrows jump from object to object (videos, buttons, menu). On a page with a
   video, the video is selected first, and again when another episode is started. Hold OK to switch to
   a pointer that is moved with the arrows, and back. The app remembers the choice.
@@ -22,6 +26,25 @@ find problems: [MAINTENANCE.md](MAINTENANCE.md).
 Videos shorter than 90 seconds (ads, teasers) and live streams are not put in the list.
 The pictures are the site's own previews (`Pictures.java`). Which episode is playing is found out in
 `episodes.js`: all episodes of a show share one page, so the app also remembers the player's number.
+
+## The channel's programme
+
+The live channel itself is blocked outside Russia. The schedule of the site is not, and most of what is on is
+also there as a video. So the app puts the programme together itself (`Schedule.java`, `Stream.java`):
+
+- Whoever joins gets what is on now, at about the same place. After that one programme follows the other. As
+  the videos have no advertising in between, the stream gets ahead of the TV. Coming back leads to what is on
+  now again.
+- Long blocks: the schedule only names the first episode, the following ones come after it.
+- If the site does not have the episode, another one of the same show is played.
+- Some shows may not be watched outside Russia, for example "Солдаты"; films are mostly not on the site. In the
+  schedule these are dark and marked "Недоступно" or "Нет на сайте". The stream leaves them out and says so. If
+  something like this is on now, it continues where it was left, or with what comes next.
+- What is blocked, only the player says, when it is asked to play. The app remembers it for the season
+  (`Availability.java`) and tries again after two weeks. It does not try to get around it.
+
+OK on a programme plays it, also an earlier or later one, holding OK opens the show's page. What is watched here
+does not appear on the start screen; the last programme can be continued from the schedule.
 
 ## Ads
 
@@ -36,9 +59,9 @@ The pictures are the site's own previews (`Pictures.java`). Which episode is pla
 |---|---|---|
 | Arrows | select the next object, or move the pointer | show the controls; left/right: 10 seconds back/forward, held: faster and faster, also while paused. With pictures it goes from picture to picture, so the first press can be 5 to 15 seconds |
 | OK | click; on the video: full screen, also while it is still loading; on an episode: opens it in full screen; held: switch between objects and pointer | pause / continue, or press the selected control |
-| Back | previous page, then the start screen | hide the controls, then leave full screen |
+| Back | previous page, then the start screen | hide the controls, then leave full screen; in the channel's programme: the schedule |
 | Back, held for about a second | the start screen at once | the start screen at once; the video continues there later |
-| Channel up/down | scroll half a page | – |
+| Channel up/down | scroll half a page | in the channel's programme: the next one / the one before |
 | Menu | – | switch to the site's own player |
 
 The button "Плеер сайта" (top right, visible with the controls) shows the site's own player
@@ -136,6 +159,6 @@ The APK is written to `app/build/outputs/apk/release/`.
 - Signing: put the key `che-tv.jks` into this folder, and next to it `keystore.properties` with the line
   `password=…`. Git ignores both. Without them the app can be tested, but not installed as an update.
   Keep the key: updates only install over the old app if they are signed with the same one.
-- Builds on a computer have the version 2.4.0, older than every release of 2.4 from GitHub.
+- Builds on a computer have the version 2.5.0, older than every release of 2.5 from GitHub.
 
 The page tests contain copies of hls.js and Video.js (Apache License 2.0) and Swiper (MIT License).
