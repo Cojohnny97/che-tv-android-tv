@@ -612,8 +612,15 @@ public final class WatchActivity extends Activity {
                 found.page = json.getString("page");
                 // The page's heading changes with the season; the player always has the plain name.
                 found.show = History.showName(firstOf(state.show, json.optString("show"), web.getTitle()));
-                found.title = firstOf(json.optString("episode"), state.title, found.show);
+                found.title = firstOf(json.optString("episode"), state.title);
                 found.image = json.optString("image");
+                History.Entry before = history.find(state.id);
+                if (found.title.isEmpty() && before != null) {
+                    // The page has no card for this episode, and only a picture of the show.
+                    found.title = before.title;
+                    found.image = firstOf(before.image, found.image);
+                }
+                found.title = firstOf(found.title, found.show);
             } catch (JSONException e) {
                 report.add("no page for video " + state.id);
                 return;
@@ -635,6 +642,8 @@ public final class WatchActivity extends Activity {
         if (!isEpisode(state) || state.id.isEmpty()) return;
         String key = state.id + " " + state.durationMs / 1000;
         if (key.equals(resumeChecked)) return;
+        // The next episode is known before it runs, and the site then starts it at 0 whatever was set.
+        if (!"playing".equals(state.name)) return;
         resumeChecked = key;
         History.Entry entry = history.find(state.id);
         // The same length means it is the same episode and not something shown before it.

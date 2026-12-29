@@ -23,6 +23,17 @@
   }
   var episode = /\/player\/(\d+\/\d+)/.exec(location.pathname);
 
+  // The player goes on to the next episode without a new address; episodes.js says which one it is. That
+  // counts once the old video is gone, so that its last position is not saved for the new episode.
+  var following = '';
+  window.addEventListener('message', function (e) {
+    if (episode && e.source === window.parent && e.data && e.data.cheTv === 'episode') following = e.data.id;
+  });
+  function follow() {
+    if (following) episode[1] = following;
+    following = '';
+  }
+
   function report(state) {
     if (!current) return;
     var v = current, live = v.duration === Infinity, b = v.buffered;
@@ -73,6 +84,7 @@
     if (v.duration < 1) return; // players test with an empty video whether they may start by themselves
     if (v.muted && chosen) v.muted = false;
     if (v.muted && !(v === current && document.fullscreenElement) && !isMain(v)) return; // silent teaser videos
+    if (v !== current) follow();
     if (v !== current) setTimeout(function () { noteLayout('video of ' + Math.round(v.duration) + ' s started'); }, 1500);
     current = v;
     applyLayout();
@@ -84,6 +96,7 @@
     document.addEventListener(name, function (e) { if (e.target.tagName === 'VIDEO') fn(e.target); }, true);
   }
   on('playing', started);
+  on('emptied', function (v) { if (v === current) follow(); });
   on('pause', function (v) { if (Date.now() - chosen < 3000) note('paused ' + (Date.now() - chosen) + ' ms after the press'); });
   on('volumechange', function (v) { if (!v.muted && !v.paused) started(v); });
   on('timeupdate', function (v) { if (v === current && Date.now() - lastSent > 900) report(); });
@@ -181,6 +194,17 @@
     var at = now.split(' ');
     window.cheTv.postMessage(JSON.stringify(r ? { skip: true, x: +at[0], y: +at[1] } : { skip: false }));
     if (r) note('skip button: ' + e.outerHTML.slice(0, 400));
+  }, 500);
+
+  // The site starts the next episode before this one is over, in some shows almost two minutes. It counts
+  // down five seconds before that, but full screen hides everything except the video, so nobody could stop
+  // it. The cross in the countdown means: play this one to its end, and only then the next.
+  setInterval(function () {
+    if (!document.documentElement.classList.contains('cheTv')) return;
+    var cross = document.querySelector('[class*="CountdownProgress"][class*="closeBtn"]');
+    if (!cross) return;
+    cross.click();
+    note('the next episode waits for the end of this one');
   }, 500);
 
   function note(text) { try { window.cheTv.postMessage(JSON.stringify({ note: text })); } catch (e) {} }

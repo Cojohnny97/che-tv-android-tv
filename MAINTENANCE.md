@@ -218,6 +218,7 @@ It contains the addresses of the videos. Do not publish it, and replace them bef
 | "Сайт не открывается" with "SSL 3", or up to 2.4.6 a black page | the TV does not know the root of the site's certificate; the report has a line "bad certificate". Compare `openssl s_client -connect chetv.ru:443 -showcerts` with `res/xml/network.xml` and add the new root there |
 | The arrows do nothing useful on the site | the site was rebuilt: `nav.js`. Hold OK to use the pointer meanwhile |
 | No native controls in full screen | `player.js` no longer finds the video |
+| The next episode starts before the end | `player.js` no longer finds the cross in the countdown; the report has a line "the next episode waits" if it did |
 | Videos are missing from the list, or have wrong names | `episodes.js`, or the title bar in `player.js` |
 | No pictures while skipping | the report has lines with "previews": how many, or why not. No such line: `previews.js` did not find the list. After an error ("yet") the app tries again |
 | Only 720p | `quality.js`; the report has lines with "qualities" and "picture is" |
@@ -233,6 +234,10 @@ The app depends on these parts of the site:
 - `master.m3u8` also names lists of single pictures (`#EXT-X-I-FRAME-STREAM-INF`), which are used while skipping.
 - The player's title bar contains the show and the episode.
 - The preview pictures of the episodes are on the page, under `uploads/video/preview_picture/`.
+- Before the end of an episode the player counts down and starts the next one. The app presses the cross in
+  this countdown (`CountdownProgress…closeBtn`), so that the episode is shown to its end.
+- The player keeps its address when it goes on to the next episode. It announces it to the page with the message
+  `new_track`; the number in it is also on the episode's card (`data-vm-id`).
 
 The report contains an outline of the page and of the player. Change the copy in `tests/pages/web` first, so
 that a test fails, then the script.

@@ -5,6 +5,10 @@
   var episode = /\/player\/(\d+\/\d+)/.exec(location.pathname);
   if (window.__chePreviews || !window.cheTv || !episode) return;
   window.__chePreviews = true;
+  // The next episode in the same player, see player.js. Its lists are only loaded after this.
+  window.addEventListener('message', function (e) {
+    if (e.source === window.parent && e.data && e.data.cheTv === 'episode') episode[1] = e.data.id;
+  });
 
   function look(text, address) {
     var best = null;
