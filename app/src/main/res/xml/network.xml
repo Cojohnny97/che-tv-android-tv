@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- chetv.ru has a certificate from GlobalSign Root R46 since October 2026. Older TVs (seen with Android 11)
+     do not know this root and showed a black page. The app brings it along, in addition to the TV's own. -->
+<network-security-config>
+    <base-config>
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="@raw/globalsign_root_r46" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

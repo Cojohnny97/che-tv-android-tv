@@ -215,6 +215,7 @@ It contains the addresses of the videos. Do not publish it, and replace them bef
 | The TV leads to its settings when updating | the permission is missing, see "Install a build by hand" |
 | Release run fails at "Get the signing key" | the two secrets are missing |
 | Release run fails at "Check the signature" | the secret contains another key |
+| "Сайт не открывается" with "SSL 3", or up to 2.4.6 a black page | the TV does not know the root of the site's certificate; the report has a line "bad certificate". Compare `openssl s_client -connect chetv.ru:443 -showcerts` with `res/xml/network.xml` and add the new root there |
 | The arrows do nothing useful on the site | the site was rebuilt: `nav.js`. Hold OK to use the pointer meanwhile |
 | No native controls in full screen | `player.js` no longer finds the video |
 | Videos are missing from the list, or have wrong names | `episodes.js`, or the title bar in `player.js` |
@@ -249,6 +250,7 @@ that a test fails, then the script.
 | `History`, `Pictures`, `Download` | watched videos and their pictures |
 | `Updater` | updates from GitHub |
 | `AdBlocker`, `LatePictures` | leave requests out, or answer them later |
+| `res/xml/network.xml` | certificate roots that older TVs do not have |
 | `Report`, `StartTest` | finding problems, measuring |
 
 In `app/src/main/assets`, added to every page before the site's own scripts:

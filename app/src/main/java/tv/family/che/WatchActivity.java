@@ -7,6 +7,7 @@ import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
+import android.net.http.SslError;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -24,6 +25,7 @@ import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.PermissionRequest;
 import android.webkit.RenderProcessGoneDetail;
+import android.webkit.SslErrorHandler;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -833,8 +835,22 @@ public final class WatchActivity extends Activity {
 
         @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
             if (!request.isForMainFrame()) return;
-            view.loadUrl("file:///android_asset/offline.html?url=" + Uri.encode(request.getUrl().toString())
-                    + "&err=" + Uri.encode(String.valueOf(error.getDescription())));
+            showError(view, request.getUrl().toString(), String.valueOf(error.getDescription()));
+        }
+
+        /** Android reports a bad certificate only here. Without a message the screen would stay black. */
+        @Override public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
+            handler.cancel();
+            Uri uri = Uri.parse(error.getUrl());
+            report.add("bad certificate " + uri.getHost() + ", error " + error.getPrimaryError());
+            // It does not say whether this is the page itself; ads and pictures come from other addresses.
+            if (Uri.parse(BuildConfig.START_URL).getHost().equals(uri.getHost())) {
+                showError(view, error.getUrl(), "SSL " + error.getPrimaryError());
+            }
+        }
+
+        private void showError(WebView view, String url, String reason) {
+            view.loadUrl("file:///android_asset/offline.html?url=" + Uri.encode(url) + "&err=" + Uri.encode(reason));
         }
 
         @Override public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
