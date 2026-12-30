@@ -30,7 +30,7 @@ public final class ShowsActivity extends SiteListActivity<List<Shows.Show>> {
 
     @Override boolean isNew(List<Shows.Show> other) { return !Shows.isSame(list.value, other); }
 
-    @Override void showLoading() { hero.message(getString(R.string.list_loading)); }
+    @Override void showLoading() { showPlaces(getString(HEADINGS[0]), COLUMNS, true, false); }
 
     @Override Intent website() { return new Intent(this, WatchActivity.class); }
 

@@ -29,6 +29,7 @@ import org.robolectric.Shadows;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.GraphicsMode;
+import org.robolectric.shadows.ShadowChoreographer;
 import org.robolectric.util.ReflectionHelpers;
 
 import java.io.File;
@@ -244,6 +245,110 @@ public class ShowsTest {
         focus().performClick();
         for (int i = 0; i < 100 && !(focus() instanceof BrowseActivity.Card); i++) idle(100);
         assertEquals("Vlad", now());
+    }
+
+    // ---- While loading ---------------------------------------------------------------------
+
+    /** The site does not answer yet. */
+    private void openSlowly(Class<? extends Activity> screen, Intent intent) throws Exception {
+        site.gate = new CountDownLatch(1);
+        controller = Robolectric.buildActivity(screen, intent).setup();
+        idle(700);
+    }
+
+    private List<View> places() { return ReflectionHelpers.getField(controller.get(), "places"); }
+
+    /** Where the first picture and the name below it are, or will be. */
+    private String firstPicture(View card) {
+        View picture = ((ViewGroup) card).getChildAt(0), name = ((ViewGroup) card).getChildAt(1);
+        if (card instanceof BrowseActivity.Card) picture = ((ViewGroup) picture).getChildAt(0);
+        int[] at = new int[2], below = new int[2];
+        picture.getLocationInWindow(at);
+        name.getLocationInWindow(below);
+        return at[0] + "," + at[1] + " " + picture.getWidth() + "x" + picture.getHeight() + ", name " + below[1] + " " + name.getHeight();
+    }
+
+    /** Where it is. */
+    private String appName() {
+        java.util.ArrayList<View> found = new java.util.ArrayList<>();
+        window().findViewsWithText(found, "Че ТВ", View.FIND_VIEWS_WITH_TEXT);
+        int[] at = new int[2];
+        found.get(0).getLocationInWindow(at);
+        return at[0] + "," + at[1];
+    }
+
+    private void answer() throws Exception {
+        site.gate.countDown();
+        for (int i = 0; i < 100 && !(focus() instanceof BrowseActivity.Card); i++) idle(100);
+        focus().animate().cancel();
+        focus().setScaleX(1);
+        focus().setScaleY(1);
+    }
+
+    @Test public void whileTheShowsAreLoadingTheirPlacesAreSeen() throws Exception {
+        allShows();
+        openSlowly(ShowsActivity.class, new Intent());
+        shot("shows-loading.png");
+        assertEquals("the heading is known", "Шоу|", rows().replace(" |", ""));
+        assertEquals("", hero());
+        assertNull("nothing can be selected", focus());
+        assertEquals("three rows and the name", 3 * 5 + 1, places().size());
+        String place = firstPicture(places().get(1)), name = appName();
+        assertTrue("a wave runs over it", places().get(1).getAlpha() != places().get(5).getAlpha());
+        answer();
+        assertEquals("Vlad", now());
+        assertEquals("nothing moves", place, firstPicture(focus()));
+        assertEquals(name, appName());
+        assertNull("the wave has ended", ReflectionHelpers.getField(controller.get(), "wave"));
+        assertFalse(places().get(1).isAttachedToWindow());
+        assertEquals("Vlad||", hero());
+    }
+
+    @Test public void whileAShowIsLoadingItsNameIsKnown() throws Exception {
+        vlad();
+        Activity from = Robolectric.buildActivity(Activity.class).get();
+        ShowActivity.open(from, site.address + VLAD, "Влад решает", "");
+        openSlowly(ShowActivity.class, Shadows.shadowOf(from).getNextStartedActivity());
+        shot("show-loading.png");
+        assertEquals("Влад решает|", hero());
+        assertEquals("", rows().replace(" |", ""));
+        String place = firstPicture(firstPlace());
+        ShadowChoreographer.setPaused(true); // otherwise an animation is over at once
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16));
+        ReflectionHelpers.callInstanceMethod(BrowseActivity.class, controller.get(), "startWave");
+        controller.pause().stop();
+        android.animation.ValueAnimator wave = ReflectionHelpers.getField(controller.get(), "wave");
+        assertTrue("not while nobody sees it", wave.isPaused());
+        controller.restart().resume();
+        assertFalse(wave.isPaused());
+        ShadowChoreographer.setPaused(false);
+        answer();
+        assertEquals("64 выпуск", now());
+        assertEquals("nothing moves", place, firstPicture(focus()));
+        assertEquals("Влад решает|64 выпуск ∙ 4 сезон ∙ 43:42|Смотреть|", hero());
+    }
+
+    private View firstPlace() {
+        for (View place : places()) if (place instanceof ViewGroup) return place;
+        return null;
+    }
+
+    @Test public void theScheduleHasPlacesToo() throws Exception {
+        openSlowly(GuideActivity.class, new Intent());
+        shot("guide-loading.png");
+        assertEquals("the channel can be watched already", "Смотреть эфир", ((TextView) focus()).getText().toString());
+        go(View.FOCUS_DOWN);
+        assertTrue("there is nothing below yet", focus() instanceof TextView);
+        site.gate.countDown();
+        site.close();
+        for (int i = 0; i < 100 && hero().isEmpty(); i++) idle(100);
+        assertEquals("Не получилось загрузить программу|", hero());
+        assertEquals("", rows());
+        focus().performClick(); // try again
+        focus().performClick();
+        assertEquals("", hero());
+        assertEquals("only once", 3 * 7 + 3, places().size());
+        assertEquals("Повторить", ((TextView) focus()).getText().toString());
     }
 
     // ---- What is known already --------------------------------------------------------------

@@ -59,7 +59,8 @@ A second app, "Че ТВ Beta", that can be installed beside the normal one. In 
 - What is blocked outside Russia is marked as in the schedule.
 
 The lists are kept on the TV and are there at once. If one is older than half an hour, the site is asked while the
-old one can already be used, and what is new appears by itself. Without a connection the old one stays.
+old one can already be used, and what is new appears by itself. Without a connection the old one stays. While
+nothing is known yet, grey places show where the pictures will be.
 
 The site itself is still there: behind the button "Сайт", and by itself if a video does not start within 45 seconds.
 The normal app contains the same code, but does not use it; the switch is `DIRECT` in `app/build.gradle`.
@@ -84,6 +85,8 @@ The normal app contains the same code, but does not use it; the switch is `DIREC
 
 The button "Плеер сайта" (top right, visible with the controls) shows the site's own player
 with the pointer, for example to choose the quality. Back returns to the native controls.
+
+Holding Back leads to the start screen from the app's own lists, too.
 
 Whoever goes back page by page is told once per visit that Back can be held, until it has been used once.
 

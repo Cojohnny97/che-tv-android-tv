@@ -114,7 +114,7 @@ real TV. Taking a picture out of a real video (`FrameDecoder`) can only be tried
 | `PreviewsTest` | the pictures while skipping: which ones, in which order, the video first |
 | `WatchTest` | opening videos, full screen, what gets into the list |
 | `AwayTest` | leaving the app while a video loads or plays |
-| `BackTest` | Back: one step back, held: the start screen |
+| `BackTest` | Back: one step back, held: the start screen, from everywhere |
 | `StreamTest` | the channel's programme: which video comes when and from where, what is left out |
 | `ProgramTest` | the same on the screen: nothing of the site is seen in between, keys, breaks, failures |
 | `GuideTest` | the schedule with its marks, and the two languages |

@@ -43,7 +43,7 @@ public final class GuideActivity extends BrowseActivity {
         selected = ""; // whoever comes back wants to see what is on now
         if (schedule == null) {
             showButtons(false);
-            hero.message(getString(R.string.schedule_loading));
+            showPlaces(null, 0, true, true);
         } else {
             showItems();
         }
@@ -92,7 +92,7 @@ public final class GuideActivity extends BrowseActivity {
         clear();
         View play = button(buttons, getString(R.string.watch_now), R.drawable.ic_play_white, () -> play(null));
         View focus = failed ? button(buttons, getString(R.string.try_again), 0, () -> {
-            hero.message(getString(R.string.schedule_loading));
+            showPlaces(null, 0, true, true);
             load();
         }) : play;
         if (schedule == null) show(focus);

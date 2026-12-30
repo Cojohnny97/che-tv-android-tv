@@ -96,7 +96,9 @@ public class BackTest {
     }
 
     /** Presses Back as Android reports it: a held key is repeated, the first repeat is a long press. */
-    private void back(long ms) {
+    private void back(long ms) { hold(activity, ms); }
+
+    private static void hold(Activity activity, long ms) {
         View window = activity.getWindow().getDecorView();
         long down = SystemClock.uptimeMillis();
         window.dispatchKeyEvent(new KeyEvent(down, down, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK, 0));
@@ -170,6 +172,40 @@ public class BackTest {
         back(600); // slowly
         assertFalse(fullscreen());
         assertFalse(activity.isFinishing());
+    }
+
+    /** From the lists, whether they are there already or still loading, and from what was opened out of them. */
+    @Test public void heldAnywhereElseLeadsToTheStartScreen() throws Exception {
+        Site site = new Site(0); // it knows nothing
+        try {
+            Intent show = new Intent().putExtra("page", site.address + "/show/x").putExtra("title", "X").putExtra("image", "");
+            for (Class<? extends Activity> screen : List.of(ShowsActivity.class, ShowActivity.class, GuideActivity.class, WatchActivity.class)) {
+                for (int wait : new int[] { 0, 1500 }) {
+                    Activity list = Robolectric.buildActivity(screen, show).setup().get();
+                    for (int at = 0; at < wait; at += 100) {
+                        idle(100);
+                        Thread.sleep(5);
+                    }
+                    Shadows.shadowOf(list).clearNextStartedActivities();
+                    hold(list, 1500);
+                    String name = screen.getSimpleName() + " after " + wait;
+                    assertTrue(name, list.isFinishing());
+                    Intent home = Shadows.shadowOf(list).getNextStartedActivity();
+                    assertEquals(name, HomeActivity.class.getName(), home.getComponent().getClassName());
+                    int past = Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP;
+                    assertEquals("past what is in between", past, home.getFlags() & past);
+                    assertNull("only once", Shadows.shadowOf(list).getNextStartedActivity());
+
+                    list = Robolectric.buildActivity(screen, show).setup().get();
+                    Shadows.shadowOf(list).clearNextStartedActivities();
+                    hold(list, 80);
+                    assertTrue("one step back", list.isFinishing());
+                    assertNull(Shadows.shadowOf(list).getNextStartedActivity());
+                }
+            }
+        } finally {
+            site.close();
+        }
     }
 
     /** The start screen appears while Back is still held. It must not close as well. */

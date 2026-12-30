@@ -31,7 +31,6 @@
     <string name="today">Сегодня, %s</string>
     <string name="tomorrow">Завтра, %s</string>
     <string name="schedule_keys">OK – смотреть. Удерживайте OK – страница шоу</string>
-    <string name="schedule_loading">Загружаем программу…</string>
     <string name="schedule_failed">Не получилось загрузить программу</string>
     <string name="try_again">Повторить</string>
     <string name="on_air">В эфире</string>
@@ -59,7 +58,6 @@
     <string name="kind_show">Шоу</string>
     <string name="kind_serials">Сериалы</string>
     <string name="kind_kino">Фильмы</string>
-    <string name="list_loading">Загружаем…</string>
     <string name="list_failed">Не получилось загрузить</string>
     <string name="website">Сайт</string>
 </resources>

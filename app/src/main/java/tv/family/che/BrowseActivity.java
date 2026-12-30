@@ -1,5 +1,6 @@
 package tv.family.che;
 
+import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.Context;
 import android.content.res.ColorStateList;
@@ -7,6 +8,7 @@ import android.graphics.Color;
 import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.os.Build;
 import android.os.Bundle;
@@ -15,6 +17,7 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.animation.LinearInterpolator;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
@@ -36,6 +39,8 @@ import java.util.concurrent.Future;
  */
 abstract class BrowseActivity extends Activity {
     static final int GREY = 0xFFB9BDC7;
+    /** Where a picture or a text will be. */
+    static final int PLACE = 0xFF262A33;
     /** Four videos fill the screen; more are reached with the right arrow. */
     private static final int PICTURE_WIDTH = 176, CARD_GAP = 8;
     /** Room for the frame around a selected picture, and where the first picture begins. */
@@ -58,6 +63,9 @@ abstract class BrowseActivity extends Activity {
     private final List<Shelf> shelves = new ArrayList<>();
     /** The cards with a picture, the longest unused first; only with many pictures. */
     private final Set<Card> loaded = new LinkedHashSet<>();
+    /** What is grey while something is loading, and the wave that runs over it. */
+    private final List<View> places = new ArrayList<>();
+    private ValueAnimator wave;
     /** The video that was selected last, to come back to it; null is a button at the top. */
     String selected = "";
     private int selectedButton;
@@ -86,6 +94,7 @@ abstract class BrowseActivity extends Activity {
         top.setPadding(px(SIDE), px(28), px(SIDE), px(GROWTH));
         top.setClipChildren(false);
         top.setClipToPadding(false);
+        top.setMinimumHeight(px(28 + BUTTON_HEIGHT + GROWTH)); // while loading there may be no button
         View mark = new View(this);
         mark.setBackground(box(Hero.ACCENT, 3));
         top.addView(mark, new LinearLayout.LayoutParams(px(6), px(22)));
@@ -115,7 +124,13 @@ abstract class BrowseActivity extends Activity {
 
     int pictureWidth() { return PICTURE_WIDTH; }
 
+    @Override protected void onStart() {
+        super.onStart();
+        if (wave != null) wave.resume();
+    }
+
     @Override protected void onStop() {
+        if (wave != null) wave.pause();
         hero.clear();
         for (Card card : loaded) card.forget();
         loaded.clear();
@@ -127,10 +142,16 @@ abstract class BrowseActivity extends Activity {
         if (level >= TRIM_MEMORY_UI_HIDDEN) Pictures.forget(); // another app needs the memory
     }
 
+    @Override public boolean dispatchKeyEvent(KeyEvent e) {
+        return !(this instanceof HomeActivity) && HomeActivity.isCalled(this, e) || super.dispatchKeyEvent(e);
+    }
+
     int px(float value) { return Math.round(value * dp); }
 
     /** Everything is built again: first the buttons, then the rows, at last {@link #show}. */
     void clear() {
+        if (wave != null) wave.cancel();
+        wave = null;
         int button = selectedButton; // removing the selected view selects the first button for a moment
         page.removeAllViews();
         buttons.removeAllViews();
@@ -140,6 +161,66 @@ abstract class BrowseActivity extends Activity {
         loaded.clear();
         all = new ArrayList<>();
         all.add(new ArrayList<>());
+    }
+
+    /**
+     * Until it is known which videos there are, their places are seen: exactly where they will be, but nothing
+     * of it can be selected. Without a heading there is a place for it, too; without columns the rows go on.
+     */
+    void showPlaces(String heading, int columns, boolean name, boolean lines) {
+        page.removeAllViews();
+        places.clear();
+        places.addAll(hero.showPlaces(name, lines));
+        for (int row = 0; row < 3; row++) {
+            if (row == 0 || columns == 0) {
+                TextView title = heading(heading == null ? " " : heading);
+                page.addView(title, new LinearLayout.LayoutParams(heading == null ? px(SIDE + 80) : -2, -2));
+                if (heading == null) asPlace(title, SIDE, 17, 0, 9);
+            }
+            LinearLayout line = line();
+            for (int i = 0; i < (columns == 0 ? 6 : columns); i++) {
+                LinearLayout card = new LinearLayout(this);
+                card.setOrientation(LinearLayout.VERTICAL);
+                View picture = new View(this);
+                picture.setBackground(box(PLACE, 10));
+                LinearLayout.LayoutParams framed = pictureSize();
+                framed.setMargins(px(FRAME), px(FRAME), px(FRAME), px(FRAME));
+                card.addView(picture, framed);
+                TextView below = text(" ", 14, GREY);
+                below.setPadding(0, px(1), 0, 0);
+                card.addView(below, new LinearLayout.LayoutParams(-1, -2));
+                asPlace(below, FRAME, 6, pictureWidth() * (i % 2 == 0 ? 0.35f : 0.5f), 4);
+                LinearLayout.LayoutParams beside = new LinearLayout.LayoutParams(px(pictureWidth() + 2 * FRAME), -2);
+                beside.rightMargin = px(CARD_GAP);
+                line.addView(card, beside);
+                places.add(card);
+            }
+            page.addView(line, new LinearLayout.LayoutParams(-1, -2));
+        }
+        startWave();
+    }
+
+    /** A bar instead of the text, which only gives the height. */
+    private void asPlace(TextView text, float left, float top, float right, float bottom) {
+        int above = text.getPaddingTop(), below = text.getPaddingBottom(); // the background would change them
+        text.setBackground(new InsetDrawable(box(PLACE, 4), px(left), px(top), px(right), px(bottom)));
+        text.setPadding(0, above, 0, below);
+        if (text.getParent() == page) places.add(text);
+    }
+
+    private void startWave() {
+        if (wave != null) wave.cancel();
+        wave = ValueAnimator.ofFloat(0, 1);
+        wave.setDuration(1500);
+        wave.setInterpolator(new LinearInterpolator());
+        wave.setRepeatCount(ValueAnimator.INFINITE);
+        wave.addUpdateListener(now -> {
+            for (View place : places) {
+                float way = (place.getLeft() + ((View) place.getParent()).getTop()) / dp / 1600;
+                place.setAlpha(0.7f + 0.3f * (float) Math.cos(2 * Math.PI * (now.getAnimatedFraction() - way)));
+            }
+        });
+        wave.start();
     }
 
     /** The button that was selected last. */
@@ -258,6 +339,25 @@ abstract class BrowseActivity extends Activity {
         return box;
     }
 
+    private TextView heading(String title) {
+        TextView view = text(title, 16, Color.WHITE);
+        view.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        view.setPadding(px(SIDE), px(12), px(SIDE), px(6));
+        return view;
+    }
+
+    private LinearLayout line() {
+        LinearLayout view = new LinearLayout(this);
+        view.setPadding(px(SIDE - FRAME), px(4), px(SIDE + GROWTH - CARD_GAP), px(8));
+        view.setClipChildren(false);
+        view.setClipToPadding(false);
+        return view;
+    }
+
+    private LinearLayout.LayoutParams pictureSize() {
+        return new LinearLayout.LayoutParams(px(pictureWidth()), px(pictureWidth() * 9 / 16f));
+    }
+
     /** A heading with videos below it. */
     final class Shelf {
         /** What is scrolled to the top: the heading, or the videos if there is none. */
@@ -278,18 +378,12 @@ abstract class BrowseActivity extends Activity {
         /** A list with columns has several of these, and a heading only above the first one. */
         Shelf(String title, boolean columns) {
             this.columns = columns;
-            line = new LinearLayout(BrowseActivity.this);
-            line.setPadding(px(SIDE - FRAME), px(4), px(SIDE + GROWTH - CARD_GAP), px(8));
-            line.setClipChildren(false);
-            line.setClipToPadding(false);
+            line = line();
             sideways = new Row(BrowseActivity.this);
             sideways.addView(line);
             if (title != null) {
-                TextView name = text(title, 16, Color.WHITE);
-                name.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-                name.setPadding(px(SIDE), px(12), px(SIDE), px(6));
-                page.addView(name);
-                top = name;
+                top = heading(title);
+                page.addView(top);
             } else {
                 top = sideways;
             }
@@ -367,7 +461,7 @@ abstract class BrowseActivity extends Activity {
             framed.setDuplicateParentStateEnabled(true);
 
             picture = new FrameLayout(getContext());
-            picture.setBackground(box(0xFF262A33, 10));
+            picture.setBackground(box(PLACE, 10));
             picture.setClipToOutline(true);
             TextView instead = text(show, 14, GREY);
             instead.setGravity(Gravity.CENTER);
@@ -377,7 +471,7 @@ abstract class BrowseActivity extends Activity {
             image.setScaleType(ImageView.ScaleType.CENTER_CROP);
             if (!hasManyPictures()) load();
             picture.addView(image, new FrameLayout.LayoutParams(-1, -1));
-            framed.addView(picture, new FrameLayout.LayoutParams(px(pictureWidth()), px(pictureWidth() * 9 / 16f)));
+            framed.addView(picture, new FrameLayout.LayoutParams(pictureSize()));
             addView(framed);
 
             TextView name = text(Language.episode(getContext(), title), 14, GREY);

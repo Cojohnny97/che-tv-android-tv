@@ -1,10 +1,12 @@
 package tv.family.che;
 
+import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.os.SystemClock;
+import android.view.KeyEvent;
 import android.view.View;
 
 import java.util.ArrayList;
@@ -17,7 +19,7 @@ import java.util.Map;
  * row; the selected video is shown large above them.
  */
 public final class HomeActivity extends BrowseActivity {
-    private static final long CHECK_EVERY_MS = 6 * 3_600_000;
+    private static final long CHECK_EVERY_MS = 6 * 3_600_000, HOLD_BACK_MS = 700;
 
     /** Own lists of the shows and episodes, and videos start without the site being seen. So far only in the beta. */
     static boolean direct = BuildConfig.DIRECT;
@@ -33,6 +35,22 @@ public final class HomeActivity extends BrowseActivity {
         languageChanged = state != null && state.getBoolean("language");
         history = new History(this);
         history.cleanUp();
+    }
+
+    /**
+     * Holding Back leads here at once: from every list and page and out of a video, past everything that was
+     * opened in between. Says whether the key has been dealt with.
+     */
+    static boolean isCalled(Activity from, KeyEvent e) {
+        if (e.getKeyCode() != KeyEvent.KEYCODE_BACK) return false;
+        if (from.isFinishing()) return true; // still held, or released only now
+        if (e.getAction() != KeyEvent.ACTION_DOWN || e.getRepeatCount() == 0
+                || e.getEventTime() - e.getDownTime() < HOLD_BACK_MS) return false;
+        from.getSharedPreferences("settings", MODE_PRIVATE).edit().putBoolean("backHeld", true).apply();
+        from.startActivity(new Intent(from, HomeActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+        from.finish();
+        return true;
     }
 
     /** For questions on the phone: which version is on this TV? */

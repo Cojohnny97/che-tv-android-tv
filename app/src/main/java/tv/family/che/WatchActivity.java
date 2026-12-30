@@ -75,7 +75,6 @@ public final class WatchActivity extends Activity {
     private static final long THUMBNAIL_EVERY_MS = 60_000;
     private static final int CONTROLS_TIMEOUT_MS = 4000;
     /** Longer than Android's long press, so that a slow press of Back still goes only one page back. */
-    private static final long HOLD_BACK_MS = 700;
     /** The next programme if a video of the stream has not started by then, and how often in a row. */
     private static final long START_WITHIN_MS = 45_000;
     private static final int MAX_FAILURES = 4;
@@ -315,23 +314,16 @@ public final class WatchActivity extends Activity {
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
-        if (e.getKeyCode() == KeyEvent.KEYCODE_BACK && holdsBack(e)) return true;
+        if (holdsBack(e)) return true;
         if (stream != null && channelKey(e)) return true;
         if (isCovered()) return curtainKey(e) || super.dispatchKeyEvent(e); // the volume
         return nativeControls() ? playerKey(e) : pageKey(e);
     }
 
-    /** Holding Back leads to the start screen at once, from every page and out of a video. */
     private boolean holdsBack(KeyEvent e) {
-        if (isFinishing()) return true; // still held, or released only now
-        if (e.getAction() != KeyEvent.ACTION_DOWN || e.getRepeatCount() == 0
-                || e.getEventTime() - e.getDownTime() < HOLD_BACK_MS) return false;
-        settings.edit().putBoolean("backHeld", true).apply();
-        report.add("Back is held: start screen");
-        // The schedule or the list of episodes may be in between.
-        if (stream != null || getIntent().hasExtra(EXTRA_BROWSE) || direct) startActivity(new Intent(this, HomeActivity.class)
-                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
-        finish();
+        boolean leaving = isFinishing();
+        if (!HomeActivity.isCalled(this, e)) return false;
+        if (!leaving) report.add("Back is held: start screen");
         return true;
     }
 

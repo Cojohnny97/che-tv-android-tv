@@ -28,7 +28,6 @@
     <string name="today">Heute, %s</string>
     <string name="tomorrow">Morgen, %s</string>
     <string name="schedule_keys">OK – ansehen. OK gedrückt halten – Seite der Show</string>
-    <string name="schedule_loading">Programm wird geladen…</string>
     <string name="schedule_failed">Das Programm konnte nicht geladen werden</string>
     <string name="try_again">Noch einmal</string>
     <string name="on_air">Läuft jetzt</string>
@@ -54,7 +53,6 @@
     <string name="kind_show">Shows</string>
     <string name="kind_serials">Serien</string>
     <string name="kind_kino">Filme</string>
-    <string name="list_loading">Wird geladen…</string>
     <string name="list_failed">Das Laden hat nicht geklappt</string>
     <string name="website">Website</string>
 </resources>

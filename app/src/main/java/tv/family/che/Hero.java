@@ -8,6 +8,7 @@ import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Shader;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
 import android.text.format.DateUtils;
 import android.view.Gravity;
@@ -18,6 +19,8 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
 
 /** The upper part of the screen: a large picture of the selected video, and where it continues. */
 final class Hero extends FrameLayout {
@@ -32,6 +35,8 @@ final class Hero extends FrameLayout {
     private final TextView show, episode, resume;
     private final LinearLayout position;
     private final Bar bar;
+    /** Bars instead of the name and the two lines below it. */
+    private final View[] places = new View[3];
     private String shown;
     private int request;
     private Runnable waiting;
@@ -59,6 +64,18 @@ final class Hero extends FrameLayout {
         line.leftMargin = px(16);
         position.addView(bar, line);
         texts.addView(position);
+        for (int i = 0; i < places.length; i++) {
+            places[i] = new View(context);
+            GradientDrawable box = new GradientDrawable();
+            box.setColor(BrowseActivity.PLACE);
+            box.setCornerRadius(px(i == 0 ? 8 : 4));
+            places[i].setBackground(box);
+            LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(px(i == 0 ? 300 : i == 1 ? 210 : 130), px(i == 0 ? 36 : 14));
+            size.topMargin = px(i == 0 ? 12 : i == 1 ? 10 : 18);
+            size.bottomMargin = px(i == 0 ? 8 : 0);
+            texts.addView(places[i], size);
+        }
+        hidePlaces();
         LayoutParams place = new LayoutParams(px(TEXT_WIDTH), LayoutParams.WRAP_CONTENT);
         place.leftMargin = px(48);
         place.topMargin = px(96);
@@ -74,6 +91,7 @@ final class Hero extends FrameLayout {
 
     /** Shows the texts at once and the picture a moment later. Without a part there is no bar. */
     void select(String id, String name, String title, String line, int icon, float part, String image, File picture) {
+        hidePlaces();
         show.setText(name);
         show.setTextSize(name.length() > 18 ? 34 : 46);
         episode.setText(Language.episode(getContext(), title));
@@ -96,10 +114,31 @@ final class Hero extends FrameLayout {
     /** Only a text, for example while nothing has been watched yet. */
     void message(String text) {
         clear();
+        hidePlaces();
         show.setText(text);
         show.setTextSize(24);
         episode.setVisibility(GONE);
         position.setVisibility(GONE);
+    }
+
+    /** While loading: places for the name, unless it is known already, and for the lines below it. */
+    List<View> showPlaces(boolean name, boolean lines) {
+        if (name) clear();
+        show.setVisibility(name ? GONE : VISIBLE);
+        episode.setVisibility(GONE);
+        position.setVisibility(GONE);
+        List<View> shown = new ArrayList<>();
+        for (int i = 0; i < places.length; i++) {
+            boolean needed = i == 0 ? name : lines;
+            places[i].setVisibility(needed ? VISIBLE : GONE);
+            if (needed) shown.add(places[i]);
+        }
+        return shown;
+    }
+
+    private void hidePlaces() {
+        for (View place : places) place.setVisibility(GONE);
+        show.setVisibility(VISIBLE);
     }
 
     /** Large pictures need much memory, which the video needs more. */

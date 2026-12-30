@@ -67,7 +67,8 @@ public final class ShowActivity extends SiteListActivity<List<Shows.Season>> {
 
     @Override void showLoading() {
         String image = getIntent().getStringExtra(EXTRA_IMAGE);
-        hero.select(page, title, "", getString(R.string.list_loading), 0, -1, image, Pictures.in(pictures, image));
+        hero.select(page, title, "", "", 0, -1, image, Pictures.in(pictures, image));
+        showPlaces(null, 0, false, true);
     }
 
     @Override Intent website() {
