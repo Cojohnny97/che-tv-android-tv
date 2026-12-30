@@ -122,6 +122,11 @@ abstract class BrowseActivity extends Activity {
         super.onStop();
     }
 
+    @Override public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level >= TRIM_MEMORY_UI_HIDDEN) Pictures.forget(); // another app needs the memory
+    }
+
     int px(float value) { return Math.round(value * dp); }
 
     /** Everything is built again: first the buttons, then the rows, at last {@link #show}. */

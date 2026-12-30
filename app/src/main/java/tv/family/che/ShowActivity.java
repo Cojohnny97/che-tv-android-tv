@@ -19,7 +19,7 @@ import java.util.Map;
  * A show's episodes: a row for each season, in the site's order. OK starts the video at once. The one
  * watched last is selected, otherwise the first one.
  */
-public final class ShowActivity extends BrowseActivity {
+public final class ShowActivity extends SiteListActivity<List<Shows.Season>> {
     private static final String EXTRA_PAGE = "page", EXTRA_TITLE = "title", EXTRA_IMAGE = "image";
     /** So many of each season at first; the others follow when it is selected. */
     private static final int FIRST = 8;
@@ -29,7 +29,6 @@ public final class ShowActivity extends BrowseActivity {
     private Availability availability;
     private File pictures;
     private String page, title;
-    private List<Shows.Season> seasons;
     private final Map<String, History.Entry> watched = new HashMap<>();
     /** What had been watched last when the rows were built. */
     private String latest = "";
@@ -46,7 +45,7 @@ public final class ShowActivity extends BrowseActivity {
         pictures = Pictures.folder(this, "shows");
         page = getIntent().getStringExtra(EXTRA_PAGE);
         title = getIntent().getStringExtra(EXTRA_TITLE);
-        load();
+        list = Shows.known(page, history.latest(page));
     }
 
     /** From a video: the show may be another one, because the site goes on by itself. */
@@ -57,66 +56,34 @@ public final class ShowActivity extends BrowseActivity {
         recreate();
     }
 
-    @Override String note() { return ""; }
-
-    @Override boolean hasManyPictures() { return true; }
-
-    @Override protected void onResume() {
-        super.onResume();
-        if (seasons != null) showEpisodes(); // how far they have been watched
+    @Override Shows.Kept<List<Shows.Season>> load(boolean fresh) throws IOException {
+        return Shows.load(page, history.latest(page), fresh);
     }
 
-    private void load() {
-        clear();
+    /** Nor if the selected one were gone: whoever is far back in a season is not moved to its beginning. */
+    @Override boolean isNew(List<Shows.Season> other) {
+        return !Shows.isSameShow(list.value, other) && (selected == null || Shows.has(other, selected));
+    }
+
+    @Override void showLoading() {
         String image = getIntent().getStringExtra(EXTRA_IMAGE);
         hero.select(page, title, "", getString(R.string.list_loading), 0, -1, image, Pictures.in(pictures, image));
-        History.Entry watched = watchedLast();
-        new Thread(() -> {
-            List<Shows.Season> loaded = null;
-            try {
-                loaded = Shows.seasons(page, watched);
-            } catch (IOException ignored) {
-                // Without a connection the screen says so.
-            }
-            List<Shows.Season> result = loaded;
-            main.post(() -> {
-                if (isDestroyed()) return;
-                seasons = result;
-                if (seasons != null) {
-                    selected = "";
-                    showEpisodes();
-                } else {
-                    showButtons();
-                    hero.message(getString(R.string.list_failed));
-                }
-            });
-        }).start();
     }
 
-    private History.Entry watchedLast() {
-        for (History.Entry entry : history.list()) if (Shows.pageOf(entry.page).equals(Shows.pageOf(page))) return entry;
-        return null;
+    @Override Intent website() {
+        return new Intent(this, WatchActivity.class).putExtra(WatchActivity.EXTRA_URL, page).putExtra(WatchActivity.EXTRA_BROWSE, true);
     }
 
-    /** Not while loading: whoever presses OK twice does not want to go to the site. */
-    private void showButtons() {
-        clear();
-        View again = seasons == null ? button(buttons, getString(R.string.try_again), 0, this::load) : null;
-        button(corner, getString(R.string.website), 0, () -> startActivity(new Intent(this, WatchActivity.class)
-                .putExtra(WatchActivity.EXTRA_URL, page).putExtra(WatchActivity.EXTRA_BROWSE, true)));
-        if (again != null) show(again);
-    }
-
-    private void showEpisodes() {
+    @Override void showList() {
         String last = selected;
-        History.Entry newest = watchedLast();
+        History.Entry newest = history.latest(page);
         if (newest != null && !newest.id.equals(latest)) last = latest = newest.id;
         watched.clear();
         for (History.Entry entry : history.list()) watched.put(entry.id, entry);
 
         showButtons();
         View focus = last == null ? lastButton() : null, first = null;
-        for (Shows.Season season : seasons) {
+        for (Shows.Season season : list.value) {
             List<Shows.Episode> episodes = season.episodes;
             int count = episodes.size();
             if (count > FIRST && !season.has(last)) count = FIRST;
@@ -136,7 +103,7 @@ public final class ShowActivity extends BrowseActivity {
 
     /** The season's other episodes, which the site's page only has after "show more". */
     private void showRest(Shows.Season season, Shelf shelf, int shown, boolean blocked) {
-        List<Shows.Season> mine = seasons;
+        List<Shows.Season> mine = list.value;
         new Thread(() -> {
             try {
                 season.load();
@@ -145,7 +112,7 @@ public final class ShowActivity extends BrowseActivity {
                 return;
             }
             main.post(() -> {
-                if (isDestroyed() || mine != seasons || !shelf.isThere()) return;
+                if (isDestroyed() || mine != list.value || !shelf.isThere()) return;
                 List<Card> more = new ArrayList<>();
                 for (Shows.Episode episode : season.episodes.subList(shown, season.episodes.size())) {
                     more.add(card(episode, blocked));

@@ -2,6 +2,7 @@ package tv.family.che;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -31,6 +32,27 @@ final class Download {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         copy(address, out, maxBytes, total -> { });
         return out.toString("UTF-8");
+    }
+
+    static String text(File file) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream((int) file.length());
+        try (InputStream in = new FileInputStream(file)) {
+            byte[] buffer = new byte[32768];
+            for (int n; (n = in.read(buffer)) > 0; ) out.write(buffer, 0, n);
+        }
+        return out.toString("UTF-8");
+    }
+
+    /** If there is no room for it, it is just not there next time. */
+    static void save(String text, File file) {
+        File part = new File(file.getPath() + "." + Thread.currentThread().getId());
+        try (FileOutputStream out = new FileOutputStream(part)) {
+            out.write(text.getBytes("UTF-8"));
+        } catch (IOException e) {
+            part.delete();
+            return;
+        }
+        part.renameTo(file);
     }
 
     /** A part of a file. The connection stays open for the next one. */

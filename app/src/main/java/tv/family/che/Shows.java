@@ -4,9 +4,13 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -16,13 +20,15 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * The site's shows with their seasons and episodes, all in the site's order. Nothing here may be called on
- * the main thread, except for the fields.
+ * The site's shows with their seasons and episodes, all in the site's order. What the site has answered is
+ * kept on the TV, so that the lists are there at once; after half an hour the site is asked again. Only what
+ * is called "known" may be used on the main thread.
  */
 final class Shows {
     /** As the site calls them in its addresses: shows, series and films. */
     static final String[] KINDS = { "show", "serials", "kino" };
     private static final long LOAD_AGAIN_MS = 30 * 60_000;
+    private static final int MAX_KNOWN = 40;
     /** More than there are, so that all of them come at once. */
     private static final int LIMIT = 500, MAX_BYTES = 5_000_000;
 
@@ -42,12 +48,27 @@ final class Shows {
         String length;
     }
 
+    /** Something from the site and when it came from there. */
+    static final class Kept<T> {
+        final T value;
+        private final long at;
+
+        private Kept(T value, long at) {
+            this.value = value;
+            this.at = at;
+        }
+
+        boolean isFresh() { return Shows.isFresh(at); }
+    }
+
     static final class Season {
         final String name;
         /** The site's number for it; empty if the page has all of its episodes. */
         private final String id;
         /** The show's number, which comes before the one of the episode. */
         private final String partner;
+        /** When the show's page came from the site. A list that is older may not have the newest episodes. */
+        private long since;
         volatile List<Episode> episodes = new ArrayList<>();
         /** The page only has the first ones. */
         volatile boolean complete;
@@ -61,18 +82,25 @@ final class Shows {
 
         void load() throws IOException {
             if (complete) return;
-            JSONArray data = json("/api/videos/" + id).optJSONArray("data");
-            if (data == null) throw new IOException("no episodes");
+            episodes = read(site + "/api/videos/" + id, since, text -> {
+                List<Episode> all = all(text);
+                if (all.size() < episodes.size()) throw new IOException("episodes are missing");
+                return all;
+            }).value;
+            complete = true;
+        }
+
+        private List<Episode> all(String text) throws IOException {
+            JSONArray data = json(text).optJSONArray("data");
             List<Episode> all = new ArrayList<>();
-            for (int i = 0; i < data.length(); i++) {
+            for (int i = 0; data != null && i < data.length(); i++) {
                 JSONObject json = data.optJSONObject(i);
                 if (json == null || json.optLong("vm_id") == 0) continue;
                 all.add(episode(json.optString("vm_id"), json.optString("title"), json.optString("url"),
                         json.optString("poster"), json.isNull("formatted_duration") ? "" : json.optString("formatted_duration")));
             }
-            if (all.size() < episodes.size()) throw new IOException("episodes are missing");
-            episodes = all;
-            complete = true;
+            if (all.isEmpty()) throw new IOException("no episodes");
+            return all;
         }
 
         private Episode episode(String number, String name, String address, String image, String length) {
@@ -110,31 +138,42 @@ final class Shows {
     private static final Pattern LENGTH = Pattern.compile("duration-video\">\\s*([\\d:]+)");
 
     private static String site = BuildConfig.START_URL.replaceAll("(//[^/]+).*", "$1");
-    private static List<Show> last;
-    private static long lastLoaded;
+    /** For the site's answers. Until one is given, nothing is kept. */
+    private static File folder;
+    private static volatile Kept<List<Show>> known;
+    private static final Map<String, Kept<List<Season>>> KNOWN = Collections.synchronizedMap(
+            new LinkedHashMap<String, Kept<List<Season>>>(16, 0.75f, true) {
+                @Override protected boolean removeEldestEntry(Map.Entry<String, Kept<List<Season>>> eldest) { return size() > MAX_KNOWN; }
+            });
 
     private Shows() { }
 
     // ---- The list -----------------------------------------------------------------------------
 
-    /** All shows, then the series, then the films. If the site cannot be reached, what is known has to do. */
-    static synchronized List<Show> load(long now) throws IOException {
-        if (last != null && Math.abs(now - lastLoaded) < LOAD_AGAIN_MS) return last;
-        try {
-            List<Show> all = new ArrayList<>();
-            for (String kind : KINDS) all.addAll(list(kind));
-            last = all;
-            lastLoaded = now;
-        } catch (IOException e) {
-            if (last == null) throw e;
+    static Kept<List<Show>> known() { return known; }
+
+    /**
+     * All shows, then the series, then the films. What is kept on the TV will do, unless it has to be fresh;
+     * if the site cannot be reached, it always does.
+     */
+    static Kept<List<Show>> load(boolean fresh) throws IOException {
+        List<Callable<Kept<List<Show>>>> tasks = new ArrayList<>();
+        for (String kind : KINDS) {
+            tasks.add(() -> read(site + "/api/projects?type=" + kind + "&filter_type=online&sort=popular&online_page=1&limit=" + LIMIT,
+                    since(fresh), text -> list(kind, text)));
         }
-        return last;
+        List<Show> all = new ArrayList<>();
+        long at = Long.MAX_VALUE;
+        for (Kept<List<Show>> list : together(tasks)) {
+            all.addAll(list.value);
+            at = Math.min(at, list.at);
+        }
+        return known = new Kept<>(all, at);
     }
 
     /** The ones that can be watched, the most popular first, as on the site. */
-    private static List<Show> list(String kind) throws IOException {
-        JSONArray data = json("/api/projects?type=" + kind + "&filter_type=online&sort=popular&online_page=1&limit=" + LIMIT)
-                .optJSONArray("data");
+    private static List<Show> list(String kind, String text) throws IOException {
+        JSONArray data = json(text).optJSONArray("data");
         List<Show> shows = new ArrayList<>();
         for (int i = 0; data != null && i < data.length(); i++) {
             JSONObject json = data.optJSONObject(i);
@@ -150,6 +189,15 @@ final class Shows {
         return shows;
     }
 
+    static boolean isSame(List<Show> some, List<Show> others) {
+        if (some.size() != others.size()) return false;
+        for (int i = 0; i < some.size(); i++) {
+            Show one = some.get(i), other = others.get(i);
+            if (!one.page.equals(other.page) || !one.title.equals(other.title) || !one.image.equals(other.image)) return false;
+        }
+        return true;
+    }
+
     /** The show an episode belongs to, from the address of either. */
     static String pageOf(String address) {
         String show = Availability.show(address);
@@ -158,34 +206,54 @@ final class Shows {
 
     // ---- One show -----------------------------------------------------------------------------
 
-    /** The seasons with their first episodes. The video watched last is among them, if there is one. */
-    static List<Season> seasons(String page, History.Entry watched) throws IOException {
-        List<Season> seasons = parse(Download.text(page, MAX_BYTES), page);
-        boolean found = watched == null;
-        for (Season season : seasons) found |= !found && season.has(watched.id);
+    /** Only if the video watched last is among the episodes. */
+    static Kept<List<Season>> known(String page, History.Entry watched) {
+        Kept<List<Season>> show = KNOWN.get(page);
+        return show == null || watched != null && !has(show.value, watched.id) ? null : show;
+    }
+
+    /**
+     * The seasons with their first episodes. The video watched last is among them, if there is one. What is
+     * kept on the TV will do, unless it has to be fresh; if the site cannot be reached, it always does.
+     */
+    static Kept<List<Season>> load(String page, History.Entry watched, boolean fresh) throws IOException {
+        Kept<List<Season>> show = read(page, since(fresh), text -> {
+            List<Season> seasons = parse(text, page);
+            if (seasons.isEmpty()) throw new IOException("no episodes");
+            return seasons;
+        });
+        List<Season> seasons = show.value;
+        boolean found = watched == null || has(seasons, watched.id);
         List<Callable<Void>> missing = new ArrayList<>();
         for (Season season : seasons) {
+            season.since = show.at;
             if (season.episodes.isEmpty() || !found && watched.title.contains(season.name)) missing.add(() -> {
                 season.load();
                 return null;
             });
         }
-        loadTogether(missing);
+        together(missing);
         seasons.removeIf(season -> season.episodes.isEmpty());
-        if (seasons.isEmpty()) throw new IOException("no episodes");
-        return seasons;
+        KNOWN.put(page, show);
+        return show;
     }
 
-    private static void loadTogether(List<Callable<Void>> tasks) throws IOException {
-        if (tasks.isEmpty()) return;
-        ExecutorService workers = Executors.newFixedThreadPool(4);
-        try {
-            for (Future<Void> task : workers.invokeAll(tasks)) task.get();
-        } catch (ExecutionException | InterruptedException e) {
-            throw new IOException(e);
-        } finally {
-            workers.shutdownNow();
+    static boolean has(List<Season> seasons, String id) {
+        for (Season season : seasons) if (season.has(id)) return true;
+        return false;
+    }
+
+    /** Nothing new. One of them may already have more episodes of a season than the other. */
+    static boolean isSameShow(List<Season> some, List<Season> others) {
+        if (some.size() != others.size()) return false;
+        for (int s = 0; s < some.size(); s++) {
+            Season one = some.get(s), other = others.get(s);
+            if (!one.name.equals(other.name) || !one.id.equals(other.id)) return false;
+            int count = Math.min(one.episodes.size(), other.episodes.size());
+            for (int i = 0; i < count; i++) if (!one.episodes.get(i).id.equals(other.episodes.get(i).id)) return false;
+            if (one.complete && other.complete && one.episodes.size() != other.episodes.size()) return false;
         }
+        return true;
     }
 
     static List<Season> parse(String html, String page) {
@@ -254,11 +322,58 @@ final class Shows {
                 .replace("&nbsp;", " ").replace("&amp;", "&").replaceAll("\\s+", " ").trim();
     }
 
-    private static JSONObject json(String path) throws IOException {
+    private static JSONObject json(String text) throws IOException {
         try {
-            return new JSONObject(Download.text(site + path, MAX_BYTES));
+            return new JSONObject(text);
         } catch (JSONException e) {
             throw new IOException("not a list", e);
         }
+    }
+
+    // ---- The site's answers -------------------------------------------------------------------
+
+    private interface Parser<T> { T parse(String text) throws IOException; }
+
+    static void keepIn(File place) { folder = place; }
+
+    private static boolean isFresh(long at) { return Math.abs(System.currentTimeMillis() - at) < LOAD_AGAIN_MS; }
+
+    private static long since(boolean fresh) { return fresh ? System.currentTimeMillis() - LOAD_AGAIN_MS : 0; }
+
+    /** What came from the site since then, or else a new answer. Only answers that make sense are kept. */
+    private static <T> Kept<T> read(String address, long since, Parser<T> parser) throws IOException {
+        File file = folder == null ? null : new File(folder, Integer.toHexString(address.hashCode()) + ".txt");
+        long at = file == null ? 0 : file.lastModified(), now = System.currentTimeMillis();
+        if (at > 0 && at >= since && at <= now) try {
+            return new Kept<>(parser.parse(Download.text(file)), at);
+        } catch (IOException ignored) {
+            // Then the site has to be asked.
+        }
+        try {
+            String text = Download.text(address, MAX_BYTES);
+            T value = parser.parse(text);
+            if (file != null) {
+                Download.save(text, file);
+                file.setLastModified(now);
+            }
+            return new Kept<>(value, now);
+        } catch (IOException e) {
+            if (at == 0) throw e;
+            return new Kept<>(parser.parse(Download.text(file)), at);
+        }
+    }
+
+    private static <T> List<T> together(List<Callable<T>> tasks) throws IOException {
+        List<T> results = new ArrayList<>();
+        if (tasks.isEmpty()) return results;
+        ExecutorService workers = Executors.newFixedThreadPool(4);
+        try {
+            for (Future<T> task : workers.invokeAll(tasks)) results.add(task.get());
+        } catch (ExecutionException | InterruptedException e) {
+            throw new IOException(e);
+        } finally {
+            workers.shutdownNow();
+        }
+        return results;
     }
 }

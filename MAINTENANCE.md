@@ -262,7 +262,8 @@ The app depends on these parts of the site:
 
 - The lists of the beta: all shows come as JSON from `/api/projects`. A show's page has a tab for each season with
   its first eight episodes; the season's number at "show more" leads to all of them, `/api/videos/NUMBER`. "Опасные
-  связи (18+)" has a page of its own, with a button for each season instead (`Shows.java`).
+  связи (18+)" has a page of its own, with a button for each season instead (`Shows.java`). The answers are kept in
+  `cache/lists`, but only if they could be read.
 
 The report contains an outline of the page and of the player. Change the copy in `tests/pages/web` first, so
 that a test fails, then the script.
@@ -274,7 +275,8 @@ that a test fails, then the script.
 | `HomeActivity` | start screen |
 | `GuideActivity` | the schedule |
 | `ShowsActivity`, `ShowActivity`, `Shows` | the beta: all shows, a show's episodes, and how they are read from the site |
-| `BrowseActivity`, `Hero` | what these have in common: buttons, rows of videos, and the large picture |
+| `SiteListActivity` | shows what is known of a list at once and asks the site for what is new |
+| `BrowseActivity`, `Hero` | what all these screens have in common: buttons, rows of videos, and the large picture |
 | `Schedule`, `Stream`, `Availability` | the channel's programme: what is on, which video to play, what is blocked |
 | `Language` | Russian or German |
 | `WatchActivity` | the website, the remote control, full screen, the list |

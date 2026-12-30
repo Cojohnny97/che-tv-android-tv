@@ -165,6 +165,7 @@ public final class WatchActivity extends Activity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        Pictures.forget();
         history = new History(this);
         report = new Report(this);
         settings = getSharedPreferences("settings", MODE_PRIVATE);
@@ -791,7 +792,7 @@ public final class WatchActivity extends Activity {
 
     /** From here on everything is as if the page had been opened: if the video does not start, the site may say why. */
     private void showSite(String why) {
-        if (!direct) return;
+        if (!direct || isFinishing()) return;
         direct = false;
         report.add("the site is shown: " + why);
         root.removeCallbacks(giveUp);

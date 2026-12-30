@@ -86,6 +86,12 @@ final class History {
         return null;
     }
 
+    /** The video of this show that was watched last, or null. */
+    Entry latest(String page) {
+        for (Entry entry : list()) if (Shows.pageOf(entry.page).equals(Shows.pageOf(page))) return entry;
+        return null;
+    }
+
     void save(Entry entry) {
         List<Entry> entries = list();
         entries.removeIf(old -> old.id.equals(entry.id));

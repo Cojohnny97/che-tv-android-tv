@@ -278,6 +278,17 @@ public class DirectTest {
         assertTrue("the page has nothing before it", activity.isFinishing());
     }
 
+    @Test public void nothingIsExplainedAboutTheSiteOnTheWayBack() throws Exception {
+        RuntimeEnvironment.getApplication().getSharedPreferences("settings", 0).edit().remove("jump").commit();
+        watch();
+        idle(6000);
+        press(KeyEvent.KEYCODE_BACK);
+        assertTrue(activity.isFinishing());
+        web.getWebChromeClient().onHideCustomView(); // the page closes the full screen, too
+        idle(400);
+        assertNull(ShadowToast.getLatestToast());
+    }
+
     @Test public void onlyWithTheSwitch() {
         assertFalse("not in the normal app yet", BuildConfig.DIRECT);
         assertNull(started(false).getStringExtra(WatchActivity.EXTRA_DIRECT));

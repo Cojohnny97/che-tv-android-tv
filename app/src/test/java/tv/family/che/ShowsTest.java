@@ -13,6 +13,7 @@ import android.graphics.Canvas;
 import android.os.Looper;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ImageView;
 import android.widget.TextView;
 
 import org.json.JSONArray;
@@ -30,10 +31,13 @@ import org.robolectric.annotation.Config;
 import org.robolectric.annotation.GraphicsMode;
 import org.robolectric.util.ReflectionHelpers;
 
+import java.io.File;
 import java.io.FileOutputStream;
 import java.time.Duration;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CountDownLatch;
 
 /** The app's own lists of shows and episodes: the site's order, everything the site has, and the way into a video. */
 @RunWith(RobolectricTestRunner.class)
@@ -240,6 +244,179 @@ public class ShowsTest {
         focus().performClick();
         for (int i = 0; i < 100 && !(focus() instanceof BrowseActivity.Card); i++) idle(100);
         assertEquals("Vlad", now());
+    }
+
+    // ---- What is known already --------------------------------------------------------------
+
+    /** Without waiting for anything. */
+    private void openAgain(Class<? extends Activity> screen) {
+        Intent intent = controller.get().getIntent();
+        controller.pause().stop().destroy();
+        controller = Robolectric.buildActivity(screen, intent).setup();
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+    }
+
+    private void minutesPass(int minutes) {
+        File folder = new File(RuntimeEnvironment.getApplication().getCacheDir(), "lists");
+        for (File file : folder.listFiles()) assertTrue(file.setLastModified(file.lastModified() - minutes * Site.MINUTE));
+        older(ReflectionHelpers.getStaticField(Shows.class, "known"), minutes);
+        Map<?, ?> shows = ReflectionHelpers.getStaticField(Shows.class, "KNOWN");
+        for (Object show : shows.values()) older(show, minutes);
+    }
+
+    private static void older(Object kept, int minutes) {
+        if (kept == null) return;
+        long at = ReflectionHelpers.getField(kept, "at");
+        ReflectionHelpers.setField(kept, "at", at - minutes * Site.MINUTE);
+    }
+
+    private int asked(String path) { return java.util.Collections.frequency(site.asked, path); }
+
+    @Test public void knownListsAreThereAtOnce() throws Exception {
+        allShows();
+        open(ShowsActivity.class, new Intent());
+        assertEquals(3, asked("/api/projects"));
+        openAgain(ShowsActivity.class);
+        assertEquals("Vlad", now());
+        vlad();
+        openVlad();
+        for (int i = 0; i < 9; i++) go(View.FOCUS_RIGHT);
+        openAgain(ShowActivity.class);
+        assertEquals("64 выпуск", now());
+
+        Site.forget();
+        minutesPass(29);
+        open(ShowsActivity.class, new Intent());
+        assertEquals("Vlad", now());
+        openVlad();
+        for (int i = 0; i < 9; i++) go(View.FOCUS_RIGHT);
+        assertEquals("55 выпуск", now());
+        assertEquals("the site was not asked again: " + site.asked, 5, site.asked.size());
+    }
+
+    @Test public void afterHalfAnHourNewShowsAppear() throws Exception {
+        allShows();
+        open(ShowsActivity.class, new Intent());
+        minutesPass(31);
+        shows("show", "Novoe", "Vlad", "Util", "Svyazi");
+        openAgain(ShowsActivity.class);
+        assertEquals("Vlad", now());
+        focus().focusSearch(View.FOCUS_RIGHT).requestFocus();
+        assertEquals("the old list until the site has answered", "Util", now());
+        idle(1500);
+        assertTrue(rows(), rows().startsWith("Шоу|Novoe|"));
+        assertEquals("where the viewer was", "Util", now());
+        assertEquals(6, asked("/api/projects"));
+        controller.pause().stop().start().resume();
+        idle(500);
+        assertEquals(6, asked("/api/projects"));
+    }
+
+    @Test public void aScreenThatWasLeftOpenIsBroughtUpToDate() throws Exception {
+        vlad();
+        openVlad();
+        controller.pause().stop();
+        minutesPass(24 * 60);
+        site.page(VLAD, "/player/843/3065" + tab(4) + tab(3) + content(4, 65, 49) + content(3, 47, 43));
+        season(4, 65, 49);
+        controller.start().resume();
+        idle(1500);
+        assertTrue(rows(), rows().contains("65 выпуск|"));
+        assertEquals("64 выпуск", now());
+        for (int i = 0; i < 9; i++) go(View.FOCUS_RIGHT);
+        assertEquals("the season's list is a new one too", "55 выпуск", now());
+        go(View.FOCUS_LEFT);
+        assertEquals("56 выпуск", now());
+    }
+
+    @Test public void whoIsFarBackInASeasonStaysThere() throws Exception {
+        vlad();
+        openVlad();
+        for (int i = 0; i < 9; i++) go(View.FOCUS_RIGHT);
+        minutesPass(31);
+        site.page(VLAD, "/player/843/3065" + tab(4) + tab(3) + content(4, 65, 49) + content(3, 47, 43));
+        season(4, 65, 49);
+        controller.pause().resume();
+        idle(1500);
+        assertEquals("55 выпуск", now());
+        assertFalse(rows().contains("65 выпуск|"));
+        openAgain(ShowActivity.class);
+        assertEquals("65 выпуск", now());
+    }
+
+    @Test public void theOldListIsBetterThanNone() throws Exception {
+        allShows();
+        open(ShowsActivity.class, new Intent());
+        vlad();
+        openVlad();
+        for (int i = 0; i < 9; i++) go(View.FOCUS_RIGHT);
+        minutesPass(31);
+        Site.forget();
+        site.page(VLAD, "<html>Технические работы</html>");
+        site.page("/api/videos/id-4", "<html>Технические работы</html>");
+        for (String kind : Shows.KINDS) shows(kind);
+        for (int time = 0; time < 2; time++) {
+            openVlad();
+            assertEquals("64 выпуск", now());
+            for (int i = 0; i < 9; i++) go(View.FOCUS_RIGHT);
+            assertEquals("55 выпуск", now());
+            open(ShowsActivity.class, new Intent());
+            assertEquals("Vlad", now());
+            assertEquals("Vlad||", hero());
+            Site.forget();
+        }
+        site.close();
+        openVlad();
+        assertEquals("64 выпуск", now());
+    }
+
+    @Test public void nothingIsBuiltWhileAVideoRuns() throws Exception {
+        vlad();
+        openVlad();
+        minutesPass(31);
+        site.page(VLAD, "/player/843/3065" + tab(4) + content(4, 65, 58));
+        site.gate = new CountDownLatch(1);
+        controller.pause().stop().restart().resume();
+        idle(500);
+        controller.pause().stop();
+        site.gate.countDown(); // now the site answers
+        idle(1500);
+        Collection<?> loaded = ReflectionHelpers.getField(controller.get(), "loaded");
+        assertTrue(loaded.isEmpty());
+        assertFalse(rows().contains("65 выпуск|"));
+        controller.start().resume();
+        assertTrue(rows().contains("65 выпуск|"));
+        assertEquals("64 выпуск", now());
+    }
+
+    @Test public void picturesSeenBeforeAreThereAtOnce() throws Exception {
+        Context context = RuntimeEnvironment.getApplication();
+        File file = new File(context.getCacheDir(), "picture.jpg");
+        picture(file, 640);
+        ImageView first = new ImageView(context), second = new ImageView(context);
+        Pictures.show("", file, first);
+        for (int i = 0; i < 100 && first.getDrawable() == null; i++) idle(100);
+        Pictures.show("", file, second);
+        assertEquals(640, second.getDrawable().getIntrinsicWidth());
+
+        picture(file, 320); // a watched video has a new one
+        assertTrue(file.setLastModified(file.lastModified() + 5000));
+        ImageView third = new ImageView(context);
+        Pictures.show("", file, third);
+        assertNull(third.getDrawable());
+        for (int i = 0; i < 100 && third.getDrawable() == null; i++) idle(100);
+        assertEquals(320, third.getDrawable().getIntrinsicWidth());
+
+        Pictures.forget();
+        ImageView fourth = new ImageView(context);
+        Pictures.show("", file, fourth);
+        assertNull(fourth.getDrawable());
+    }
+
+    private static void picture(File file, int width) throws Exception {
+        try (FileOutputStream out = new FileOutputStream(file)) {
+            Bitmap.createBitmap(width, 200, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.JPEG, 80, out);
+        }
     }
 
     // ---- One show --------------------------------------------------------------------------

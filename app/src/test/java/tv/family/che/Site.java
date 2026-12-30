@@ -15,12 +15,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 
 /** A copy of the site's structure: the list of programmes, the shows' and the episodes' pages. */
 final class Site {
     static final long MINUTE = 60_000;
     final String address;
     final List<String> asked = new CopyOnWriteArrayList<>();
+    /** Until it is open, nothing is answered. */
+    volatile CountDownLatch gate = new CountDownLatch(0);
     private final ServerSocket server = new ServerSocket(0, 50, InetAddress.getLoopbackAddress());
     private final Map<String, String> pages = new ConcurrentHashMap<>();
     private final JSONArray items = new JSONArray();
@@ -42,7 +45,8 @@ final class Site {
         ReflectionHelpers.setStaticField(Schedule.class, "site", address);
         ReflectionHelpers.setStaticField(Schedule.class, "last", null);
         ReflectionHelpers.setStaticField(Shows.class, "site", address);
-        ReflectionHelpers.setStaticField(Shows.class, "last", null);
+        ReflectionHelpers.setStaticField(Shows.class, "folder", null);
+        forget();
     }
 
     private void answer(Socket socket) throws IOException {
@@ -50,6 +54,11 @@ final class Site {
         String full = in.readLine().split(" ")[1], path = full.split("\\?")[0];
         for (String line = in.readLine(); line != null && !line.isEmpty(); ) line = in.readLine();
         asked.add(path);
+        try {
+            gate.await();
+        } catch (InterruptedException e) {
+            throw new IOException(e);
+        }
         String page = pages.getOrDefault(full, pages.get(path));
         if (path.equals("/api/schedule")) {
             // All items are on the first day that is asked for.
@@ -104,6 +113,13 @@ final class Site {
     Site page(String path, String content) {
         pages.put(path, content);
         return this;
+    }
+
+    /** The app was closed: what it knew of the shows is only on the TV's disk. */
+    static void forget() {
+        ReflectionHelpers.setStaticField(Shows.class, "known", null);
+        Map<?, ?> shows = ReflectionHelpers.getStaticField(Shows.class, "KNOWN");
+        shows.clear();
     }
 
     void close() throws IOException { server.close(); }

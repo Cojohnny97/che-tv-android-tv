@@ -5,6 +5,7 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.LruCache;
 import android.widget.ImageView;
 
 import java.io.File;
@@ -12,6 +13,7 @@ import java.io.IOException;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -26,6 +28,12 @@ final class Pictures {
     /** For the pictures of lists. Those of watched videos stay as long as the videos do, see History. */
     private static final long KEEP_MS = 7 * 24 * 3_600_000L, KEEP_BYTES = 100_000_000;
 
+    /** The small ones shown last: they are there at once when somebody comes back to a list. */
+    private static final LruCache<String, Bitmap> SHOWN = new LruCache<String, Bitmap>(
+            (int) Math.min(48_000_000, Runtime.getRuntime().maxMemory() / 8)) {
+        @Override protected int sizeOf(String key, Bitmap bitmap) { return bitmap.getByteCount(); }
+    };
+
     private Pictures() { }
 
     /** Downloads the picture if it is not there yet, and says what came of it. */
@@ -35,10 +43,24 @@ final class Pictures {
 
     /** If it is cancelled, the picture does not appear any more. */
     static Future<?> show(String address, File file, ImageView view) {
+        Bitmap known = SHOWN.get(key(file));
+        if (known != null) {
+            view.setImageBitmap(known);
+            return CompletableFuture.completedFuture(null);
+        }
         Future<?>[] mine = new Future<?>[1];
-        mine[0] = load(WORKERS, address, file, 400, bitmap -> { if (!mine[0].isCancelled()) view.setImageBitmap(bitmap); });
+        mine[0] = load(WORKERS, address, file, 400, bitmap -> {
+            if (bitmap != null) SHOWN.put(key(file), bitmap);
+            if (!mine[0].isCancelled()) view.setImageBitmap(bitmap);
+        });
         return mine[0];
     }
+
+    /** A watched video gets a new picture in the same file. */
+    private static String key(File file) { return file.getPath() + file.lastModified(); }
+
+    /** A video needs the memory. */
+    static void forget() { SHOWN.evictAll(); }
 
     /** A folder for the pictures of a list. Old ones are deleted. */
     static File folder(Context context, String name) {
