@@ -239,6 +239,35 @@ public class DirectTest {
         assertTrue(activity.isFinishing());
     }
 
+    /** Not every episode has what the player needs for that, and the last picture would stay. */
+    @Test public void thePlayerDoesNotGoOnByItself() throws Exception {
+        Site site = new Site(0);
+        try {
+            String page = site.address + "/show/vlad/4-sezon/65-vypusk";
+            site.page("/show/vlad", "/player/843/3 <div class=\"tab-control__content\" id=\"4_sezon\">"
+                    + "<a class=\"episode-link\" data-vm-id=\"3\" title=\"65 выпуск\" href=\"" + page + "\">"
+                    + "<div style=\"background-image:url(https://pictures.test/65.jpeg)\">");
+            watch();
+            site().onNext("843/3", page, "65 выпуск");
+            assertFalse("it has not ended", activity.isFinishing());
+            state("ended", 2622, 2622);
+            site().onNext("843/3", page, "65 выпуск");
+            for (int i = 0; i < 300 && !activity.isFinishing(); i++) {
+                Thread.sleep(10);
+                idle(10);
+            }
+            assertTrue(activity.isFinishing());
+            Intent next = Shadows.shadowOf(activity).getNextStartedActivity();
+            assertEquals(WatchActivity.class.getName(), next.getComponent().getClassName());
+            assertEquals("843/3", next.getStringExtra(WatchActivity.EXTRA_DIRECT));
+            assertEquals("Влад решает", next.getStringExtra("show"));
+            assertTrue(next.getStringExtra("title"), next.getStringExtra("title").startsWith("65 выпуск"));
+            assertEquals("https://pictures.test/65.jpeg", next.getStringExtra("image"));
+        } finally {
+            site.close();
+        }
+    }
+
     /** The player alone says only little about the episode that follows; the show's list knows its name and picture. */
     @Test public void whatFollowsIsNamedAsInTheList() throws Exception {
         Site site = new Site(0);

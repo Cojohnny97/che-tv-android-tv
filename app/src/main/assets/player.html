@@ -13,11 +13,18 @@
   var wanted = new URLSearchParams(location.search), video = wanted.get('video'), at = wanted.get('at');
   window.__chePage = wanted.get('page'); // the site's page with the episode that is playing
   if (!/^\d+\/\d+$/.test(video)) return;
-  var last = false, frame = document.createElement('iframe');
+  var last = false, next = null, waiting = 0, frame = document.createElement('iframe');
   frame.id = 'frame_Player-module'; // as on the site, and so are the permissions
   frame.allow = 'autoplay; encrypted-media; fullscreen; clipboard-write';
 
   function tell(message) { if (window.cheTv) window.cheTv.postMessage(JSON.stringify(message)); }
+
+  // Half a second after the end the player goes on by itself, but not in every episode: only if somebody at the
+  // site has set where its last part begins. Without that, the last picture would stay.
+  function goOn() {
+    tell({ next: video.split('/')[0] + '/' + next.trackId, name: next.caption || '',
+      page: new URL(next.canonicalUrl, window.__chePage).href });
+  }
 
   window.addEventListener('message', function (e) {
     if (e.source !== frame.contentWindow || !e.data) return;
@@ -30,13 +37,21 @@
         tell({ player: true });
         break;
       case 'inited': // it knows what comes before and after this episode
-        if ('tracks' in payload) last = !(payload.tracks && payload.tracks.next);
+        if (!('tracks' in payload)) break;
+        next = payload.tracks && payload.tracks.next;
+        last = !next;
         break;
       case 'new_track':
+        clearTimeout(waiting);
         if (payload.trackDescription) window.__chePage = new URL(payload.trackDescription.canonicalUrl, window.__chePage).href;
         break;
       case 'ended':
+        clearTimeout(waiting);
         if (last) tell({ over: true });
+        else if (next && next.trackId && next.canonicalUrl) waiting = setTimeout(goOn, 3000);
+        break;
+      case 'play': // again
+        clearTimeout(waiting);
         break;
       case 'error':
         tell({ note: 'the player reports error ' + payload.code + ' ' + payload.type });

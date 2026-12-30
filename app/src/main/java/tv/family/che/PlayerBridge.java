@@ -58,6 +58,8 @@ final class PlayerBridge {
         default void onPlayer() { }
         /** The video has ended and nothing follows it. Only from a page of the app itself, see PlayerPage. */
         default void onOver() { }
+        /** The video has ended, and the player does not go on to the one that follows. */
+        default void onNext(String id, String page, String name) { }
     }
 
     private JavaScriptReplyProxy frame;
@@ -90,6 +92,8 @@ final class PlayerBridge {
                             listener.onPlayer();
                         } else if (json.has("over")) {
                             listener.onOver();
+                        } else if (json.has("next")) {
+                            listener.onNext(json.getString("next"), json.getString("page"), json.optString("name"));
                         } else if (json.has("previews")) {
                             String address = json.getString("previews");
                             if (address.startsWith("https://")) listener.onPreviews(json.optString("id"), address);

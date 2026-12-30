@@ -332,6 +332,7 @@ public final class WatchActivity extends Activity {
                 report.add("nothing follows");
                 if (direct && !isCovered()) finish(); // back to where it was chosen
             }
+            @Override public void onNext(String id, String page, String name) { openNext(id, page, name); }
         });
     }
 
@@ -780,6 +781,34 @@ public final class WatchActivity extends Activity {
                 onEpisode();
             });
         }).start();
+    }
+
+    /** As if it had been chosen in the list. */
+    private void openNext(String id, String page, String name) {
+        if (!hasEnded()) return;
+        report.add("the player does not go on to " + id);
+        History.Entry next = new History.Entry();
+        next.id = id;
+        next.page = page;
+        next.show = (episode != null ? episode : chosen).show;
+        next.title = name;
+        next.image = chosen.image;
+        new Thread(() -> {
+            Shows.Episode listed = Shows.find(next);
+            runOnUiThread(() -> {
+                if (!hasEnded()) return;
+                if (listed != null) {
+                    next.title = firstOf(listed.title, next.title);
+                    next.image = firstOf(listed.image, next.image);
+                }
+                watch(this, next, Pictures.in(Pictures.folder(this, "shows"), next.image));
+                finish();
+            });
+        }).start();
+    }
+
+    private boolean hasEnded() {
+        return direct && resumed && !isCovered() && !isFinishing() && lastState != null && "ended".equals(lastState.name);
     }
 
     private static String firstOf(String... texts) {

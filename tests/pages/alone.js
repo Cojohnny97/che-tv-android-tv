@@ -51,15 +51,31 @@ const EPISODE = 'https://chetv.ru/show/vlad/4-sezon/63-vypusk';
 
     const name = await page.evaluate(() => window.__cheEpisode('843/3040032', '4 сезон. 63 выпуск'));
     check('what is playing', name && name.page === EPISODE && name.episode === '4 сезон. 63 выпуск' && name.image === '', name);
-    await say(page, 'inited', { tracks: { next: { trackId: 3040037 } } });
+    await say(page, 'inited', { tracks: { next: { trackId: 3040037, caption: '64 выпуск', canonicalUrl: 'https://chetv.ru/show/vlad/4-sezon/64-vypusk' } } });
     await say(page, 'ended');
     check('something follows: not over', said(page, 'over').length === 0);
+    await page.waitForTimeout(500);
     await say(page, 'new_track', { trackDescription: { trackId: 3040037, canonicalUrl: 'https://chetv.ru/show/vlad/4-sezon/64-vypusk' } });
     const next = await page.evaluate(() => window.__cheEpisode('843/3040037', '4 сезон. 64 выпуск'));
     check('what follows has its own page', next && next.page === 'https://chetv.ru/show/vlad/4-sezon/64-vypusk', next);
     await say(page, 'inited', { tracks: { previous: { trackId: 3040032 }, next: null } });
     await say(page, 'ended');
     check('nothing follows: the app is told', said(page, 'over').length === 1);
+    await page.waitForTimeout(3200);
+    check('the player went on by itself', said(page, 'next').length === 0);
+  }, async () => {
+    const page = await open('843/3038397');
+    await say(page, 'inited', { tracks: { next: { trackId: 3038402, caption: '57 выпуск', canonicalUrl: '/show/vlad/4-sezon/57-vypusk' } } });
+    await say(page, 'ended');
+    await say(page, 'play');
+    await page.waitForTimeout(3200);
+    check('the end once more: nothing yet', said(page, 'next').length === 0);
+    await say(page, 'ended');
+    await page.waitForTimeout(2300);
+    check('the player gets some time to go on', said(page, 'next').length === 0);
+    await page.waitForTimeout(900);
+    const next = said(page, 'next');
+    check('it does not: the app is told what follows', next.length === 1 && next[0].next === '843/3038402' && next[0].name === '57 выпуск' && /\/show\/vlad\/4-sezon\/57-vypusk$/.test(next[0].page), next);
   }, async () => {
     const page = await open('843/3040032');
     check('without a place the player decides', player(page).url() === 'https://odysseus.ctc.ru/player/843/3040032?autoplay=1', player(page).url());
