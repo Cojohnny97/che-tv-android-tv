@@ -69,7 +69,8 @@ public final class HomeActivity extends BrowseActivity {
 
     private void offerUpdate() {
         String text = getString(R.string.update_question);
-        if (!update.notes.isEmpty()) text = update.notes + "\n\n" + text;
+        String notes = Language.notes(this, update.notes);
+        if (!notes.isEmpty()) text = notes + "\n\n" + text;
         new AlertDialog.Builder(this)
                 .setTitle(getString(R.string.update_title, update.name))
                 .setMessage(text)
@@ -140,7 +141,7 @@ public final class HomeActivity extends BrowseActivity {
         card.setOnClickListener(v -> watch(entry.address()));
         card.setOnLongClickListener(v -> {
             new AlertDialog.Builder(this)
-                    .setTitle(entry.show + "\n" + entry.title)
+                    .setTitle(entry.show + "\n" + Language.episode(this, entry.title))
                     .setMessage(R.string.remove_question)
                     .setPositiveButton(R.string.remove, (dialog, which) -> {
                         history.remove(entry.id);

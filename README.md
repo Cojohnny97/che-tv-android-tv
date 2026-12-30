@@ -10,7 +10,8 @@ find problems: [MAINTENANCE.md](MAINTENANCE.md).
 - **Start screen:** open the shows, or continue one of the last 60 watched videos. Each show has a
   row with its episodes, the one watched last on the left. The selected video is shown large above
   the rows; when the app opens, that is the one watched last. A video opens in full screen where it
-  was left. Hold OK on a video to remove it. The list is stored only on the TV. The app's version is
+  was left. Only what was watched in full screen is in the list, not what the site starts by itself on
+  a show's page. Hold OK on a video to remove it. The list is stored only on the TV. The app's version is
   shown in small letters beside the buttons.
 - **Today on Че** ("Сегодня на Че"): what the channel broadcasts today and tomorrow, at the TV's own time,
   and its programme as one stream, see [below](#the-channels-programme).
@@ -98,6 +99,10 @@ A text for the question on the TV can be put at the end of a commit message, aft
 optional, and without it only the question itself is shown:
 
     TV: Исправлены ошибки
+    TV-de: Fehler behoben
+
+The second line is for whoever has chosen German; there the Russian one is not shown. Versions up to 2.5.9
+show both.
 
 **Once per repository:** the signing key is not in here. Under Settings, Secrets and variables, Actions
 there have to be two secrets:

@@ -59,8 +59,9 @@ jobs:
           "$tools/apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk | tee certificate.txt
           grep -q f4218a37e6a8e8bedd2d876826633e944f940cfba086cffdac144fa06f0d2892 certificate.txt
 
-      # The description is shown on the TV. It is taken from lines like "TV: Исправлены ошибки" at the
-      # end of the commit messages since the last version, and is empty without them.
+      # The description is shown on the TV. It is taken from lines like "TV: Исправлены ошибки", or
+      # "TV-de: Fehler behoben" for whoever has chosen German, at the end of the commit messages since
+      # the last version, and is empty without them.
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
@@ -69,7 +70,10 @@ jobs:
           version=$("$tools/aapt2" dump badging app/build/outputs/apk/release/app-release.apk \
             | sed -n "s/^package:.* versionName='\([^']*\)'.*/\1/p")
           last=$(git describe --tags --abbrev=0 2>/dev/null || true)
-          git log --reverse --format='%(trailers:key=TV,valueonly)' ${last:+"$last.."}HEAD | sed '/^$/d' > notes.txt
+          {
+            git log --reverse --format='%(trailers:key=TV,valueonly)' ${last:+"$last.."}HEAD | sed '/^$/d'
+            git log --reverse --format='%(trailers:key=TV-de,valueonly)' ${last:+"$last.."}HEAD | sed '/^$/d; s/^/DE: /'
+          } > notes.txt
           mv app/build/outputs/apk/release/app-release.apk "che-tv-$version.apk"
           gh release create "v$version" "che-tv-$version.apk" \
             --target "$GITHUB_SHA" --title "$version" --notes-file notes.txt --latest

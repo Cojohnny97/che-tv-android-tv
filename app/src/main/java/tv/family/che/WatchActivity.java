@@ -124,6 +124,8 @@ public final class WatchActivity extends Activity {
     private final LatePictures pictures = new LatePictures();
     private PlayerBridge.State lastState;
     private History.Entry episode;
+    /** The video has been watched in full screen. On its page the site also starts videos nobody has chosen. */
+    private boolean seenLarge;
     private String lookedUp, resumeChecked;
     private long lastSave, lastThumbnail;
 
@@ -610,6 +612,7 @@ public final class WatchActivity extends Activity {
             saveHistory();
             episode = null;
             lookedUp = null;
+            seenLarge = false;
         }
         boolean firstState = lastState == null;
         boolean newVideo = firstState || otherVideo || lastState.durationMs != state.durationMs;
@@ -617,6 +620,7 @@ public final class WatchActivity extends Activity {
             report.add("video is " + state.name + " at " + state.positionMs / 1000 + " s");
         }
         lastState = state;
+        if (fullscreenView != null && isEpisode(state) && state.isRunning()) seenLarge = true;
         // The app was left while the video was still loading: there was nothing to pause yet.
         if (!resumed && state.isRunning()) bridge.send("pause");
         player.update(state);
@@ -685,7 +689,8 @@ public final class WatchActivity extends Activity {
                 return;
             }
             episode = found;
-            title.setText(found.show.equals(found.title) ? found.show : found.show + " – " + found.title);
+            title.setText(found.show.equals(found.title) ? found.show
+                    : found.show + " – " + Language.episode(this, found.title));
             report.add("video " + found.id + " is " + title.getText() + ", picture " + found.image);
             saveHistory();
             Pictures.fetch(found.image, history.thumbnail(found.id), result -> report.add("picture " + result));
@@ -748,7 +753,8 @@ public final class WatchActivity extends Activity {
         program = found;
         placed = false;
         announce(found.item, found.name, found.missed);
-        title.setText(found.name.isEmpty() ? found.item.show : found.item.show + " – " + found.name);
+        title.setText(found.name.isEmpty() ? found.item.show
+                : found.item.show + " – " + Language.episode(this, found.name));
         web.loadUrl(found.address + "#chetv=" + found.video);
         wantFullscreen("");
         root.removeCallbacks(giveUp);
@@ -874,6 +880,7 @@ public final class WatchActivity extends Activity {
     private void saveHistory() {
         if (!isEpisode(lastState) || lastState.positionMs < MIN_POSITION_MS) return;
         if (episode == null || lastState.muted) return; // not a known video, or only a silent preview
+        if (!seenLarge) return; // it runs by itself on the show's page
         lastSave = SystemClock.elapsedRealtime();
         episode.positionMs = lastState.positionMs;
         episode.durationMs = lastState.durationMs;
@@ -1028,6 +1035,7 @@ public final class WatchActivity extends Activity {
         skipOffered = adMode = jumpUnavailable = false;
         lastState = null;
         episode = null;
+        seenLarge = false;
         lookedUp = resumeChecked = null;
         pressPending = false;
         running = false;

@@ -76,7 +76,7 @@ final class Hero extends FrameLayout {
     void select(String id, String name, String title, String line, int icon, float part, String image, File picture) {
         show.setText(name);
         show.setTextSize(name.length() > 18 ? 34 : 46);
-        episode.setText(title);
+        episode.setText(Language.episode(getContext(), title));
         episode.setVisibility(title.isEmpty() || title.equals(name) ? GONE : VISIBLE);
         resume.setText(line);
         resume.setCompoundDrawablesRelativeWithIntrinsicBounds(icon, 0, 0, 0);

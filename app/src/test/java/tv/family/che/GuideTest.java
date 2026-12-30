@@ -180,16 +180,30 @@ public class GuideTest {
         focus().performClick();
         idle(300);
         String german = texts(window());
-        assertTrue(german, german.contains("Alle Shows|Heute auf Che|") && german.endsWith("Русский|"));
+        assertTrue(german, german.contains("Alle Shows|Live|") && german.endsWith("Русский|"));
         assertEquals("the button stays selected", "Русский", ((TextView) focus()).getText().toString());
         shot("home-german.png");
 
         open(GuideActivity.class);
         shot("guide-german.png");
-        assertEquals("names are not translated", "Улетное видео|TIME ∙ 67 выпуск|Läuft gerade|", hero());
+        assertEquals("names are not translated", "Улетное видео|TIME ∙ Folge 67|Läuft gerade|", hero());
         Language.change(controller.get());
         open(GuideActivity.class);
         assertEquals("Улетное видео|TIME ∙ 67 выпуск|Сейчас в эфире|", hero());
+    }
+
+    @Test public void episodesInGerman() {
+        android.content.Context app = org.robolectric.RuntimeEnvironment.getApplication();
+        String[][] names = { { "64 выпуск ∙ 4 сезон", "Folge 64 ∙ Staffel 4" }, { "4 сезон. 63 выпуск", "Staffel 4. Folge 63" },
+                { "37 серия", "Folge 37" }, { "Выпуск 12", "Folge 12" }, { "Последний выпуск", "Последний выпуск" },
+                { "12 выпусков подряд", "12 выпусков подряд" }, { "Брат 2", "Брат 2" }, { "", "" } };
+        for (String[] name : names) assertEquals(name[0], Language.episode(app, name[0]));
+        String notes = "Новое: эфир\nDE: Neu: Programm\n";
+        assertEquals("Новое: эфир", Language.notes(app, notes));
+        Language.change(app);
+        for (String[] name : names) assertEquals(name[1], Language.episode(app, name[0]));
+        assertEquals("Neu: Programm", Language.notes(app, notes));
+        assertEquals("nothing Russian in German", "", Language.notes(app, "Новое: эфир"));
     }
 
     /** Russian is the default, also on a TV that is set to German. */

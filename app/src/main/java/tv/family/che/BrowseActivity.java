@@ -280,7 +280,7 @@ abstract class BrowseActivity extends Activity {
             framed.addView(picture, new FrameLayout.LayoutParams(px(PICTURE_WIDTH), px(PICTURE_HEIGHT)));
             addView(framed);
 
-            TextView name = text(title, 14, GREY);
+            TextView name = text(Language.episode(getContext(), title), 14, GREY);
             name.setTextColor(new ColorStateList(new int[][] { { android.R.attr.state_focused }, { } },
                     new int[] { Color.WHITE, GREY }));
             name.setDuplicateParentStateEnabled(true);
