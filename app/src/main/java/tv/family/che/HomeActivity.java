@@ -19,6 +19,9 @@ import java.util.Map;
 public final class HomeActivity extends BrowseActivity {
     private static final long CHECK_EVERY_MS = 6 * 3_600_000;
 
+    /** Own lists of the shows and episodes, and videos start without the site being seen. So far only in the beta. */
+    static boolean direct = BuildConfig.DIRECT;
+
     private History history;
     private Updater.Version update;
     private long updateChecked;
@@ -99,7 +102,9 @@ public final class HomeActivity extends BrowseActivity {
     private void showEntries() {
         String last = selected; // removing the selected video selects a button for a moment
         clear();
-        button(buttons, getString(R.string.open_shows), R.drawable.ic_shows, () -> watch(null));
+        button(buttons, getString(R.string.open_shows), R.drawable.ic_shows, () -> {
+            if (direct) startActivity(new Intent(this, ShowsActivity.class)); else watch(null);
+        });
         button(buttons, getString(R.string.open_schedule), R.drawable.ic_schedule,
                 () -> startActivity(new Intent(this, GuideActivity.class)));
         if (update != null) button(buttons, getString(R.string.update_button, update.name), 0, this::offerUpdate);
@@ -138,17 +143,21 @@ public final class HomeActivity extends BrowseActivity {
             hero.select(entry, history.thumbnail(entry.id));
         });
         card.progress(Hero.part(entry));
-        card.setOnClickListener(v -> watch(entry.address()));
+        card.setOnClickListener(v -> {
+            if (direct) WatchActivity.watch(this, entry, history.thumbnail(entry.id)); else watch(entry.address());
+        });
         card.setOnLongClickListener(v -> {
-            new AlertDialog.Builder(this)
+            AlertDialog.Builder question = new AlertDialog.Builder(this)
                     .setTitle(entry.show + "\n" + Language.episode(this, entry.title))
                     .setMessage(R.string.remove_question)
                     .setPositiveButton(R.string.remove, (dialog, which) -> {
                         history.remove(entry.id);
                         showEntries();
                     })
-                    .setNegativeButton(R.string.cancel, null)
-                    .show();
+                    .setNegativeButton(R.string.cancel, null);
+            if (direct) question.setNeutralButton(R.string.all_episodes, (dialog, which) ->
+                    ShowActivity.open(this, Shows.pageOf(entry.page), entry.show, entry.image));
+            question.show();
             return true;
         });
         shelf.add(card);

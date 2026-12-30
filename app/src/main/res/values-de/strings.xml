@@ -48,5 +48,13 @@
     <string name="stream_missed">„%s“ ist hier nicht verfügbar, weiter mit der nächsten Sendung</string>
     <string name="stream_nothing">Das Programm lässt sich gerade nicht einschalten</string>
     <string name="stream_again">OK drücken, um es noch einmal zu versuchen</string>
+    <string name="all_episodes">Alle Folgen</string>
     <string name="next_program">Nächste Sendung</string>
+
+    <string name="kind_show">Shows</string>
+    <string name="kind_serials">Serien</string>
+    <string name="kind_kino">Filme</string>
+    <string name="list_loading">Wird geladen…</string>
+    <string name="list_failed">Das Laden hat nicht geklappt</string>
+    <string name="website">Website</string>
 </resources>

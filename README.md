@@ -47,6 +47,20 @@ also there as a video. So the app puts the programme together itself (`Schedule.
 OK on a programme plays it, also an earlier or later one, holding OK opens the show's page. What is watched here
 does not appear on the start screen; the last programme can be continued from the schedule.
 
+## The beta
+
+A second app, "Че ТВ Beta", that can be installed beside the normal one. In it the site is not seen any more:
+
+- **All shows** is a list of the app itself: shows, series and films in the site's order (`ShowsActivity`).
+- **A show** has a row for each season with its episodes, also in the site's order (`ShowActivity`). The episode
+  watched last is selected, and how far each one was watched is visible.
+- **A video** starts at once, in full screen, in the best quality and where it was left. Until it runs, its picture
+  covers the site. Back leads to the list it was chosen in.
+- What is blocked outside Russia is marked as in the schedule.
+
+The site itself is still there: behind the button "Сайт", and by itself if a video does not start within 45 seconds.
+The normal app contains the same code, but does not use it; the switch is `DIRECT` in `app/build.gradle`.
+
 ## Ads
 
 - Banners from known ad networks are left out (list in `AdBlocker.java`).

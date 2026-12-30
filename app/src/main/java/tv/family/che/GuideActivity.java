@@ -20,8 +20,6 @@ import java.util.Locale;
  * OK plays the programme from there (see Stream), holding OK opens the show's page.
  */
 public final class GuideActivity extends BrowseActivity {
-    private static final long KEEP_PICTURES_MS = 7 * 24 * 3_600_000L;
-
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable refresh = this::load;
     private Availability availability;
@@ -34,12 +32,7 @@ public final class GuideActivity extends BrowseActivity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         availability = new Availability(this);
-        pictures = new File(getCacheDir(), "schedule");
-        pictures.mkdirs();
-        File[] files = pictures.listFiles();
-        if (files != null) for (File file : files) {
-            if (System.currentTimeMillis() - file.lastModified() > KEEP_PICTURES_MS) file.delete();
-        }
+        pictures = Pictures.folder(this, "schedule");
     }
 
     @Override String note() { return getString(R.string.schedule_keys); }
@@ -137,7 +130,7 @@ public final class GuideActivity extends BrowseActivity {
         String time = new SimpleDateFormat("HH:mm", Locale.ROOT).format(new Date(item.start));
         String until = new SimpleDateFormat("HH:mm", Locale.ROOT).format(new Date(item.end));
         String title = time + " – " + until + (item.episode.isEmpty() ? "" : " ∙ " + item.episode);
-        File picture = new File(pictures, Integer.toHexString(item.image.hashCode()) + ".jpg");
+        File picture = Pictures.in(pictures, item.image);
         float watched = Stream.watchedPart(this, item.id);
         boolean playable = state != Availability.State.BLOCKED && state != Availability.State.MISSING;
         float part = !playable ? -1 : on ? (float) (now - item.start) / (item.end - item.start) : watched > 0 ? watched : -1;
@@ -179,6 +172,10 @@ public final class GuideActivity extends BrowseActivity {
 
     private void openShow(Schedule.Item item) {
         if (item.page.isEmpty() || availability.of(item) == Availability.State.MISSING) return;
+        if (HomeActivity.direct) {
+            ShowActivity.open(this, item.page, item.show, item.image);
+            return;
+        }
         startActivity(new Intent(this, WatchActivity.class).putExtra(WatchActivity.EXTRA_URL, item.page)
                 .putExtra(WatchActivity.EXTRA_BROWSE, true));
     }

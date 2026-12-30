@@ -24,22 +24,29 @@ import android.widget.TextView;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.Future;
 
 /**
- * What the start screen and the schedule have in common: buttons at the top, below them rows of
- * videos, and above these the selected one in large.
+ * What the start screen, the schedule and the lists of shows and episodes have in common: buttons at the
+ * top, below them rows of videos, and above these the selected one in large.
  */
 abstract class BrowseActivity extends Activity {
     static final int GREY = 0xFFB9BDC7;
     /** Four videos fill the screen; more are reached with the right arrow. */
-    private static final int PICTURE_WIDTH = 176, PICTURE_HEIGHT = 99, CARD_GAP = 8;
+    private static final int PICTURE_WIDTH = 176, CARD_GAP = 8;
     /** Room for the frame around a selected picture, and where the first picture begins. */
     private static final int FRAME = 6, SIDE = 48;
     /** What is selected grows; a video does so to the right, which needs this much room. */
     private static final float GROWN = 1.05f;
     private static final int GROWTH = 10;
     private static final int ROWS_TOP = 252;
+    static final int BUTTON_HEIGHT = 42;
+    /** With many pictures: which ones are loaded, seen from the selected one, and how many stay in memory. */
+    private static final int BEFORE = 5, AFTER = 8, ROWS_BEFORE = 1, ROWS_AFTER = 2, MAX_PICTURES = 70;
 
     private float dp;
     Hero hero;
@@ -48,6 +55,9 @@ abstract class BrowseActivity extends Activity {
     private LinearLayout page;
     private Rows rows;
     private List<List<View>> all;
+    private final List<Shelf> shelves = new ArrayList<>();
+    /** The cards with a picture, the longest unused first; only with many pictures. */
+    private final Set<Card> loaded = new LinkedHashSet<>();
     /** The video that was selected last, to come back to it; null is a button at the top. */
     String selected = "";
     private int selectedButton;
@@ -100,8 +110,15 @@ abstract class BrowseActivity extends Activity {
     /** The small text beside the buttons. */
     abstract String note();
 
+    /** So many that only those near the selected one can be in memory. */
+    boolean hasManyPictures() { return false; }
+
+    int pictureWidth() { return PICTURE_WIDTH; }
+
     @Override protected void onStop() {
         hero.clear();
+        for (Card card : loaded) card.forget();
+        loaded.clear();
         super.onStop();
     }
 
@@ -114,6 +131,8 @@ abstract class BrowseActivity extends Activity {
         buttons.removeAllViews();
         corner.removeAllViews();
         selectedButton = button;
+        shelves.clear();
+        loaded.clear();
         all = new ArrayList<>();
         all.add(new ArrayList<>());
     }
@@ -122,63 +141,94 @@ abstract class BrowseActivity extends Activity {
     View lastButton() { return all.get(0).get(Math.min(selectedButton, all.get(0).size() - 1)); }
 
     void show(View focus) {
-        connect(all);
+        for (int row = 0; row < all.size(); row++) connect(row, 0);
         // When the app opens, Android chooses again once the page is visible.
         if (Build.VERSION.SDK_INT >= 26) focus.setFocusedByDefault(true);
         focus.requestFocus();
     }
 
-    /** Left and right stay in the row; up and down go to what was selected last in the next one. */
-    private static void connect(List<List<View>> rows) {
-        for (int r = 0; r < rows.size(); r++) {
-            List<View> row = rows.get(r), above = r == 0 ? null : rows.get(r - 1);
-            List<View> below = r == rows.size() - 1 ? null : rows.get(r + 1);
-            for (int i = 0; i < row.size(); i++) {
-                View card = row.get(i);
-                card.setNextFocusLeftId(row.get(Math.max(i - 1, 0)).getId());
-                card.setNextFocusRightId(row.get(Math.min(i + 1, row.size() - 1)).getId());
-                card.setNextFocusUpId((above == null ? card : above.get(0)).getId());
-                card.setNextFocusDownId((below == null ? card : below.get(0)).getId());
-                View.OnFocusChangeListener look = card.getOnFocusChangeListener();
-                card.setOnFocusChangeListener((v, focused) -> {
-                    look.onFocusChange(v, focused);
-                    if (!focused) return;
-                    if (above != null) for (View other : above) other.setNextFocusDownId(v.getId());
-                    if (below != null) for (View other : below) other.setNextFocusUpId(v.getId());
-                });
-            }
+    /**
+     * Left and right stay in the row; up and down go to what was selected last in the next one, or in a
+     * list with columns to what is above or below. Begins at a certain card if the row has become longer.
+     */
+    private void connect(int r, int from) {
+        List<View> row = all.get(r), above = r == 0 ? null : all.get(r - 1);
+        List<View> below = r == all.size() - 1 ? null : all.get(r + 1);
+        boolean columnsAbove = isInColumns(r) && isInColumns(r - 1), columnsBelow = isInColumns(r) && isInColumns(r + 1);
+        for (int i = from; i < row.size(); i++) {
+            View card = row.get(i), before = row.get(Math.max(i - 1, 0));
+            card.setNextFocusLeftId(before.getId());
+            before.setNextFocusRightId(card.getId());
+            card.setNextFocusRightId(card.getId());
+            card.setNextFocusUpId(above == null ? card.getId() : columnsAbove ? above.get(Math.min(i, above.size() - 1)).getId()
+                    : i > 0 ? before.getNextFocusUpId() : above.get(0).getId());
+            card.setNextFocusDownId(below == null ? card.getId() : columnsBelow ? below.get(Math.min(i, below.size() - 1)).getId()
+                    : i > 0 ? before.getNextFocusDownId() : below.get(0).getId());
+            View.OnFocusChangeListener look = card.getOnFocusChangeListener();
+            card.setOnFocusChangeListener((v, focused) -> {
+                look.onFocusChange(v, focused);
+                if (!focused) return;
+                if (above != null && !columnsAbove) for (View other : above) other.setNextFocusDownId(v.getId());
+                if (below != null && !columnsBelow) for (View other : below) other.setNextFocusUpId(v.getId());
+            });
         }
     }
 
+    private boolean isInColumns(int row) { return row > 0 && row <= shelves.size() && shelves.get(row - 1).columns; }
+
+    /** Loads the pictures around the selected one and forgets those that have not been seen for longest. */
+    private void loadPictures(Shelf selected) {
+        if (!hasManyPictures()) return;
+        int at = shelves.indexOf(selected);
+        for (int r = Math.max(0, at - ROWS_BEFORE); r <= Math.min(shelves.size() - 1, at + ROWS_AFTER); r++) {
+            Shelf shelf = shelves.get(r);
+            for (int i = Math.max(0, shelf.last - BEFORE); i <= Math.min(shelf.cards.size() - 1, shelf.last + AFTER); i++) {
+                Card card = (Card) shelf.cards.get(i);
+                if (!loaded.remove(card)) card.load();
+                loaded.add(card);
+            }
+        }
+        for (Iterator<Card> old = loaded.iterator(); loaded.size() > MAX_PICTURES; old.remove()) old.next().forget();
+    }
+
     View button(LinearLayout place, String label, int icon, Runnable action) {
-        TextView view = text(label, 17, Color.WHITE);
+        TextView view = button(this, label, 17, action);
         view.setId(View.generateViewId());
-        view.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        view.setTextColor(new ColorStateList(new int[][] { { android.R.attr.state_focused }, { } },
-                new int[] { Hero.BACKGROUND, Color.WHITE }));
-        view.setGravity(Gravity.CENTER);
-        view.setSingleLine();
-        view.setPadding(px(20), 0, px(20), 0);
         view.setCompoundDrawablesRelativeWithIntrinsicBounds(icon, 0, 0, 0);
         view.setCompoundDrawablePadding(px(9));
         view.setCompoundDrawableTintList(view.getTextColors());
-        StateListDrawable background = new StateListDrawable();
-        background.addState(new int[] { android.R.attr.state_focused }, box(Color.WHITE, 21));
-        background.addState(new int[0], box(0xFF2B2E35, 21));
-        view.setBackground(background);
-        view.setFocusable(true);
-        view.setClickable(true);
-        view.setOnClickListener(v -> action.run());
         view.setOnFocusChangeListener((v, focused) -> {
             grow(v, focused);
             if (!focused) return;
             selected = null;
             selectedButton = all.get(0).indexOf(v);
         });
-        LinearLayout.LayoutParams beside = new LinearLayout.LayoutParams(-2, px(42));
+        LinearLayout.LayoutParams beside = new LinearLayout.LayoutParams(-2, px(BUTTON_HEIGHT));
         if (place == buttons) beside.rightMargin = px(12);
         place.addView(view, beside);
         all.get(0).add(view);
+        return view;
+    }
+
+    /** A button as it looks everywhere in the app: white when it is selected. */
+    static TextView button(Context context, String label, float size, Runnable action) {
+        float dp = context.getResources().getDisplayMetrics().density;
+        TextView view = new TextView(context);
+        view.setText(label);
+        view.setTextSize(size);
+        view.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        view.setTextColor(new ColorStateList(new int[][] { { android.R.attr.state_focused }, { } },
+                new int[] { Hero.BACKGROUND, Color.WHITE }));
+        view.setGravity(Gravity.CENTER);
+        view.setSingleLine();
+        view.setPadding(Math.round(20 * dp), 0, Math.round(20 * dp), 0);
+        StateListDrawable background = new StateListDrawable();
+        background.addState(new int[] { android.R.attr.state_focused }, box(Color.WHITE, BUTTON_HEIGHT / 2f * dp));
+        background.addState(new int[0], box(0xFF2B2E35, BUTTON_HEIGHT / 2f * dp));
+        view.setBackground(background);
+        view.setFocusable(true);
+        view.setClickable(true);
+        view.setOnClickListener(v -> action.run());
         return view;
     }
 
@@ -194,34 +244,56 @@ abstract class BrowseActivity extends Activity {
         return view;
     }
 
-    private GradientDrawable box(int color, int round) {
+    private GradientDrawable box(int color, int round) { return box(color, (float) px(round)); }
+
+    private static GradientDrawable box(int color, float radius) {
         GradientDrawable box = new GradientDrawable();
         box.setColor(color);
-        box.setCornerRadius(px(round));
+        box.setCornerRadius(radius);
         return box;
     }
 
     /** A heading with videos below it. */
     final class Shelf {
-        private final TextView name;
+        /** What is scrolled to the top: the heading, or the videos if there is none. */
+        private final View top;
         private final LinearLayout line;
         private final Row sideways;
         private final List<View> cards = new ArrayList<>();
+        private final int row = all.size();
+        /** Part of a list with columns: up and down go straight. */
+        private final boolean columns;
+        /** The one selected last. */
+        private int last;
+        /** Once, when one of its videos is selected. */
+        private Runnable reached;
 
-        Shelf(String title) {
-            name = text(title, 16, Color.WHITE);
-            name.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-            name.setPadding(px(SIDE), px(12), px(SIDE), px(6));
-            page.addView(name);
+        Shelf(String title) { this(title, false); }
+
+        /** A list with columns has several of these, and a heading only above the first one. */
+        Shelf(String title, boolean columns) {
+            this.columns = columns;
             line = new LinearLayout(BrowseActivity.this);
             line.setPadding(px(SIDE - FRAME), px(4), px(SIDE + GROWTH - CARD_GAP), px(8));
             line.setClipChildren(false);
             line.setClipToPadding(false);
             sideways = new Row(BrowseActivity.this);
             sideways.addView(line);
+            if (title != null) {
+                TextView name = text(title, 16, Color.WHITE);
+                name.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+                name.setPadding(px(SIDE), px(12), px(SIDE), px(6));
+                page.addView(name);
+                top = name;
+            } else {
+                top = sideways;
+            }
             page.addView(sideways, new LinearLayout.LayoutParams(-1, -2));
             all.add(cards);
+            shelves.add(this);
         }
+
+        void onReached(Runnable action) { reached = action; }
 
         void add(Card card) {
             LinearLayout.LayoutParams beside = new LinearLayout.LayoutParams(-2, -2);
@@ -231,9 +303,26 @@ abstract class BrowseActivity extends Activity {
             card.shelf = this;
         }
 
-        private void reveal(View card) {
-            rows.smoothScrollTo(0, name.getTop());
+        /** More videos at the end, while the others are already on the screen. */
+        void addLater(List<Card> more) {
+            int before = cards.size();
+            for (Card card : more) add(card);
+            connect(row, before);
+            if (cards.get(last).isFocused()) loadPictures(this);
+        }
+
+        /** The rows are still there, not built anew in the meantime. */
+        boolean isThere() { return shelves.contains(this); }
+
+        private void reveal(View card, boolean smoothly) {
+            if (!isThere()) return;
+            if (smoothly) rows.smoothScrollTo(0, top.getTop()); else rows.scrollTo(0, top.getTop());
             sideways.reveal(card);
+            last = cards.indexOf(card);
+            loadPictures(this);
+            Runnable action = reached;
+            reached = null;
+            if (action != null) action.run();
         }
 
         /** Begins here instead of at the first video, with a bit of the one before. */
@@ -245,11 +334,17 @@ abstract class BrowseActivity extends Activity {
     /** A video: its picture and one line of text. */
     final class Card extends LinearLayout {
         private final FrameLayout picture;
+        private final ImageView image;
+        private final String address;
+        private final File file;
+        private Future<?> loading;
         private Shelf shelf;
 
         /** The show's name is seen until there is a picture. */
-        Card(String show, String title, String image, File file, Runnable select) {
+        Card(String show, String title, String address, File file, Runnable select) {
             super(BrowseActivity.this);
+            this.address = address;
+            this.file = file;
             setId(View.generateViewId());
             setOrientation(VERTICAL);
             setFocusable(true);
@@ -273,11 +368,11 @@ abstract class BrowseActivity extends Activity {
             instead.setGravity(Gravity.CENTER);
             instead.setPadding(px(10), 0, px(10), 0);
             picture.addView(instead, new FrameLayout.LayoutParams(-1, -1));
-            ImageView view = new ImageView(getContext());
-            view.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            Pictures.show(image, file, view);
-            picture.addView(view, new FrameLayout.LayoutParams(-1, -1));
-            framed.addView(picture, new FrameLayout.LayoutParams(px(PICTURE_WIDTH), px(PICTURE_HEIGHT)));
+            image = new ImageView(getContext());
+            image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            if (!hasManyPictures()) load();
+            picture.addView(image, new FrameLayout.LayoutParams(-1, -1));
+            framed.addView(picture, new FrameLayout.LayoutParams(px(pictureWidth()), px(pictureWidth() * 9 / 16f)));
             addView(framed);
 
             TextView name = text(Language.episode(getContext(), title), 14, GREY);
@@ -287,14 +382,21 @@ abstract class BrowseActivity extends Activity {
             name.setSingleLine();
             name.setEllipsize(TextUtils.TruncateAt.END);
             name.setPadding(px(FRAME), px(1), px(FRAME), 0);
-            addView(name, new LinearLayout.LayoutParams(px(PICTURE_WIDTH + 2 * FRAME), -2));
+            addView(name, new LinearLayout.LayoutParams(px(pictureWidth() + 2 * FRAME), -2));
 
             setOnFocusChangeListener((v, focused) -> {
                 grow(v, focused);
                 if (!focused) return;
                 select.run();
-                if (v.isLaidOut()) shelf.reveal(v); else v.post(() -> shelf.reveal(v));
+                if (v.isLaidOut()) shelf.reveal(v, true); else v.post(() -> shelf.reveal(v, false));
             });
+        }
+
+        private void load() { loading = Pictures.show(address, file, image); }
+
+        private void forget() {
+            loading.cancel(false);
+            image.setImageDrawable(null);
         }
 
         void progress(float part) {
@@ -342,7 +444,8 @@ abstract class BrowseActivity extends Activity {
             ViewGroup page = (ViewGroup) getChildAt(0);
             int count = page.getChildCount();
             if (count < 2) return;
-            int last = page.getChildAt(count - 1).getMeasuredHeight() + page.getChildAt(count - 2).getMeasuredHeight();
+            View heading = page.getChildAt(count - 2); // lists with columns do not have one everywhere
+            int last = page.getChildAt(count - 1).getMeasuredHeight() + (heading instanceof TextView ? heading.getMeasuredHeight() : 0);
             int room = Math.max(0, getMeasuredHeight() - last);
             if (page.getPaddingBottom() == room) return;
             page.setPadding(0, 0, 0, room);

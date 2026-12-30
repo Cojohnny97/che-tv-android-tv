@@ -36,7 +36,6 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
-import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
@@ -65,6 +64,9 @@ public final class WatchActivity extends Activity {
     static final String EXTRA_BROWSE = "browse";
     /** Instead of a page: the channel's programme, from the item with this id or, if empty, from now. */
     static final String EXTRA_STREAM = "stream";
+    /** With EXTRA_URL: the video's number. The site stays covered until it runs in full screen, see {@link #watch}. */
+    static final String EXTRA_DIRECT = "direct";
+    private static final String EXTRA_SHOW = "show", EXTRA_TITLE = "title", EXTRA_IMAGE = "image", EXTRA_PICTURE = "picture";
 
     /** Shorter videos are ads and teasers; they are neither remembered nor resumed. */
     private static final long MIN_DURATION_MS = 90_000;
@@ -132,7 +134,13 @@ public final class WatchActivity extends Activity {
     /** Only if the channel's programme is played. */
     private Stream stream;
     private Stream.Program program;
-    /** Covers the site until the programme's video is running in full screen. */
+    /** The video comes from one of the app's own lists and leads back there, without the site being seen. */
+    private boolean direct;
+    /** The video that was chosen there. */
+    private History.Entry chosen;
+    private View allEpisodes;
+
+    /** Covers the site until the video is running in full screen: in the programme, and for a chosen video. */
     private FrameLayout curtain;
     private Hero announcement;
     private ProgressBar loading;
@@ -141,7 +149,17 @@ public final class WatchActivity extends Activity {
     private boolean leftRunning;
     private long placeMs, leftAt;
     private int failures;
-    private final Runnable giveUp = () -> skipProgram("did not start");
+    private final Runnable giveUp = () -> {
+        if (stream != null) skipProgram("did not start"); else showSite("the video did not start");
+    };
+
+    /** Plays a video of the app's own lists: from where it was left, if it has been watched before. */
+    static void watch(Activity from, History.Entry video, File picture) {
+        from.startActivity(new Intent(from, WatchActivity.class).putExtra(EXTRA_URL, video.address())
+                .putExtra(EXTRA_DIRECT, video.id).putExtra(EXTRA_SHOW, video.show).putExtra(EXTRA_TITLE, video.title)
+                .putExtra(EXTRA_IMAGE, video.image).putExtra(EXTRA_PICTURE, picture.getPath())
+                .addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION));
+    }
 
     @Override protected void attachBaseContext(Context base) { super.attachBaseContext(Language.wrap(base)); }
 
@@ -165,11 +183,14 @@ public final class WatchActivity extends Activity {
             return;
         }
         boolean play = url != null && !getIntent().getBooleanExtra(EXTRA_BROWSE, false);
+        if (play && getIntent().hasExtra(EXTRA_DIRECT)) coverSite();
         if (play) pictures.hold(web);
         web.loadUrl(url != null ? url : BuildConfig.START_URL);
         if (play) wantFullscreen("");
-        if (!settings.contains("jump")) setJumping(true); // explains the keys once
+        if (!direct) explainKeys();
     }
+
+    private void explainKeys() { if (!settings.contains("jump")) setJumping(true); }
 
     private void createControls() {
         float dp = getResources().getDisplayMetrics().density;
@@ -200,11 +221,6 @@ public final class WatchActivity extends Activity {
         title.setTextSize(20);
         title.setSingleLine();
         title.setEllipsize(TextUtils.TruncateAt.END);
-        Button sitePlayer = new Button(this);
-        sitePlayer.setText(R.string.site_player);
-        sitePlayer.setAllCaps(false);
-        sitePlayer.setOnClickListener(v -> setSiteUi(true));
-
         LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding((int) (48 * dp), (int) (24 * dp), (int) (48 * dp), (int) (24 * dp));
@@ -212,13 +228,13 @@ public final class WatchActivity extends Activity {
                 new int[] { 0xAA000000, 0x00000000 }));
         bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
         if (getIntent().hasExtra(EXTRA_STREAM)) {
-            Button next = new Button(this);
-            next.setText(R.string.next_program);
-            next.setAllCaps(false);
-            next.setOnClickListener(v -> nextProgram());
-            bar.addView(next);
+            addButton(bar, R.string.next_program, this::nextProgram);
         }
-        bar.addView(sitePlayer);
+        if (getIntent().hasExtra(EXTRA_DIRECT)) {
+            allEpisodes = addButton(bar, R.string.all_episodes, this::openEpisodes);
+            allEpisodes.setVisibility(View.GONE);
+        }
+        addButton(bar, R.string.site_player, () -> setSiteUi(true));
         bar.setVisibility(View.GONE);
         topBar = bar;
         controls.addVisibilityListener(visibility -> {
@@ -240,6 +256,15 @@ public final class WatchActivity extends Activity {
         root.addView(filmstrip, new FrameLayout.LayoutParams(-1, -1));
         root.addView(skipHint, bottom);
         root.addView(topBar, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
+    }
+
+    private View addButton(LinearLayout bar, int label, Runnable action) {
+        float dp = getResources().getDisplayMetrics().density;
+        View button = BrowseActivity.button(this, getString(label), 15, action);
+        LinearLayout.LayoutParams beside = new LinearLayout.LayoutParams(-2, (int) (BrowseActivity.BUTTON_HEIGHT * dp));
+        beside.leftMargin = (int) (12 * dp);
+        bar.addView(button, beside);
+        return button;
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -290,10 +315,8 @@ public final class WatchActivity extends Activity {
 
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
         if (e.getKeyCode() == KeyEvent.KEYCODE_BACK && holdsBack(e)) return true;
-        if (stream != null) {
-            if (streamKey(e)) return true;
-            if (curtain.getVisibility() == View.VISIBLE) return super.dispatchKeyEvent(e); // the volume
-        }
+        if (stream != null && channelKey(e)) return true;
+        if (isCovered()) return curtainKey(e) || super.dispatchKeyEvent(e); // the volume
         return nativeControls() ? playerKey(e) : pageKey(e);
     }
 
@@ -304,8 +327,8 @@ public final class WatchActivity extends Activity {
                 || e.getEventTime() - e.getDownTime() < HOLD_BACK_MS) return false;
         settings.edit().putBoolean("backHeld", true).apply();
         report.add("Back is held: start screen");
-        // The schedule may be in between.
-        if (stream != null || getIntent().hasExtra(EXTRA_BROWSE)) startActivity(new Intent(this, HomeActivity.class)
+        // The schedule or the list of episodes may be in between.
+        if (stream != null || getIntent().hasExtra(EXTRA_BROWSE) || direct) startActivity(new Intent(this, HomeActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
         finish();
         return true;
@@ -317,7 +340,7 @@ public final class WatchActivity extends Activity {
         if (code == KeyEvent.KEYCODE_BACK) {
             if (!isDown && !e.isCanceled()) {
                 if (controls.isVisible() && running) controls.hide();
-                else if (stream != null) finish(); // back to the schedule
+                else if (stream != null || direct) finish(); // back to where it was chosen
                 else leaveFullscreen();
             }
             return true;
@@ -589,7 +612,7 @@ public final class WatchActivity extends Activity {
 
     private void goBack() {
         if (siteUi) setSiteUi(false);
-        else if (stream != null) finish();
+        else if (stream != null || direct) finish();
         else if (fullscreenView != null) leaveFullscreen();
         else if (web.canGoBack()) {
             web.goBack();
@@ -646,6 +669,7 @@ public final class WatchActivity extends Activity {
         } else {
             lookUp(state);
             resumeIfKnown(state);
+            if (direct) uncover(state);
         }
         enlargeIfWanted(state);
         if (resumed && isEpisode(state)) previews.update(state);
@@ -683,6 +707,10 @@ public final class WatchActivity extends Activity {
                     found.title = before.title;
                     found.image = firstOf(before.image, found.image);
                 }
+                if (chosen != null && chosen.id.equals(state.id)) { // the list knows it better than the page
+                    found.title = firstOf(chosen.title, found.title);
+                    found.image = firstOf(chosen.image, found.image);
+                }
                 found.title = firstOf(found.title, found.show);
             } catch (JSONException e) {
                 report.add("no page for video " + state.id);
@@ -714,13 +742,68 @@ public final class WatchActivity extends Activity {
         if (entry == null || entry.isFinished() || state.positionMs > MIN_POSITION_MS
                 || Math.abs(entry.durationMs - state.durationMs) > 2000) return;
         bridge.send("seek:" + entry.positionMs / 1000f);
+        placeMs = entry.positionMs;
+        if (isCovered()) return; // it is said there
         Toast.makeText(this, getString(R.string.resume_at,
                 DateUtils.formatElapsedTime(entry.positionMs / 1000)), Toast.LENGTH_LONG).show();
     }
 
-    // ---- The channel's programme ---------------------------------------------------------
+    // ---- Straight from the app's own lists -----------------------------------------------
 
-    private void createStream() {
+    /** The list's picture and texts stay until the video runs. */
+    private void coverSite() {
+        Intent intent = getIntent();
+        direct = true;
+        chosen = new History.Entry();
+        chosen.id = intent.getStringExtra(EXTRA_DIRECT);
+        chosen.page = intent.getStringExtra(EXTRA_URL);
+        chosen.show = intent.getStringExtra(EXTRA_SHOW);
+        chosen.title = intent.getStringExtra(EXTRA_TITLE);
+        chosen.image = intent.getStringExtra(EXTRA_IMAGE);
+        allEpisodes.setVisibility(View.VISIBLE);
+        createCurtain();
+        File picture = new File(intent.getStringExtra(EXTRA_PICTURE));
+        History.Entry before = history.find(chosen.id);
+        if (before != null && !before.isFinished()) {
+            announcement.select(before, picture);
+        } else {
+            announcement.select(chosen.id, chosen.show, chosen.title, getString(R.string.stream_loading), 0, -1, chosen.image, picture);
+        }
+        root.postDelayed(giveUp, START_WITHIN_MS);
+    }
+
+    /** The site goes on by itself, so it may be another show by now. */
+    private void openEpisodes() {
+        History.Entry shown = episode != null ? episode : chosen;
+        ShowActivity.open(this, Shows.pageOf(shown.page), shown.show, shown.image);
+        finish();
+    }
+
+    /** Shows the video once it runs in full screen where it was left, or an ad, perhaps with a button to skip it. */
+    private void uncover(PlayerBridge.State state) {
+        if (!isCovered() || fullscreenView == null || !state.isRunning()) return;
+        boolean there = "playing".equals(state.name) && isEpisode(state) && state.positionMs >= placeMs - 5000;
+        if (!there && !adMode) return;
+        if (there) new Availability(this).remember(chosen.page, Availability.State.PLAYS);
+        root.removeCallbacks(giveUp);
+        openCurtain();
+    }
+
+    /** From here on everything is as if the page had been opened: if the video does not start, the site may say why. */
+    private void showSite(String why) {
+        if (!direct) return;
+        direct = false;
+        report.add("the site is shown: " + why);
+        root.removeCallbacks(giveUp);
+        allEpisodes.setVisibility(View.GONE);
+        leaveFullscreen();
+        openCurtain();
+        explainKeys();
+    }
+
+    private boolean isCovered() { return curtain != null && curtain.getVisibility() == View.VISIBLE; }
+
+    private void createCurtain() {
         curtain = new FrameLayout(this);
         curtain.setBackgroundColor(Hero.BACKGROUND);
         announcement = new Hero(this);
@@ -733,6 +816,12 @@ public final class WatchActivity extends Activity {
         place.topMargin = (int) (256 * dp);
         curtain.addView(loading, place);
         root.addView(curtain, new FrameLayout.LayoutParams(-1, -1));
+    }
+
+    // ---- The channel's programme ---------------------------------------------------------
+
+    private void createStream() {
+        createCurtain();
         stream = new Stream(this, new Stream.Listener() {
             @Override public void onTrying(Schedule.Item item) { announce(item, item.episode, null); }
             @Override public void onProgram(Stream.Program found) { playProgram(found); }
@@ -744,7 +833,7 @@ public final class WatchActivity extends Activity {
     private void announce(Schedule.Item item, String name, Schedule.Item missed) {
         String line = missed == null ? getString(R.string.stream_loading) : getString(R.string.stream_missed, missed.show);
         announcement.select(item.id, item.show, name, line, 0, -1, item.image,
-                new File(getCacheDir(), "schedule/" + Integer.toHexString(item.image.hashCode()) + ".jpg"));
+                Pictures.in(new File(getCacheDir(), "schedule"), item.image));
     }
 
     private void playProgram(Stream.Program found) {
@@ -776,7 +865,7 @@ public final class WatchActivity extends Activity {
     }
 
     private void openCurtain() {
-        if (curtain.getVisibility() != View.VISIBLE) return;
+        if (!isCovered()) return;
         curtain.animate().alpha(0).setDuration(300).withEndAction(() -> {
             curtain.setVisibility(View.GONE);
             announcement.clear(); // the video needs the memory
@@ -806,6 +895,13 @@ public final class WatchActivity extends Activity {
 
     private void onVideoBlocked(String id) {
         report.add("video " + id + " is not shown here");
+        if (isCovered() && chosen != null && chosen.id.equals(id)) { // the list marks it from now on
+            new Availability(this).remember(chosen.page, Availability.State.BLOCKED);
+            Toast.makeText(this, R.string.blocked_here, Toast.LENGTH_LONG).show();
+            finish();
+            return;
+        }
+        showSite("it says why");
         if (stream == null || program == null || !id.equals(program.video)) return;
         closeCurtain();
         stream.blocked();
@@ -848,8 +944,8 @@ public final class WatchActivity extends Activity {
         }
     }
 
-    /** The channel keys change the programme. While none is running, there is nothing else to press. */
-    private boolean streamKey(KeyEvent e) {
+    /** The channel keys change the programme. */
+    private boolean channelKey(KeyEvent e) {
         int code = e.getKeyCode();
         boolean first = e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0;
         boolean next = code == KeyEvent.KEYCODE_CHANNEL_UP || code == KeyEvent.KEYCODE_PAGE_UP || code == KeyEvent.KEYCODE_MEDIA_NEXT;
@@ -861,7 +957,13 @@ public final class WatchActivity extends Activity {
             if (next) stream.next(); else stream.previous();
             return true;
         }
-        if (curtain.getVisibility() != View.VISIBLE) return false;
+        return false;
+    }
+
+    /** While the site is covered, there is nothing to press except Back. */
+    private boolean curtainKey(KeyEvent e) {
+        int code = e.getKeyCode();
+        boolean first = e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0;
         boolean ok = code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER;
         if (code == KeyEvent.KEYCODE_BACK) {
             if (e.getAction() == KeyEvent.ACTION_UP && !e.isCanceled()) finish();
@@ -889,7 +991,7 @@ public final class WatchActivity extends Activity {
 
     /** Only if the site has no picture: uses a frame of the video. Many TVs give only black here. */
     private void takeThumbnail(long now) {
-        if (Build.VERSION.SDK_INT < 26 || !nativeControls() || controls.isVisible()) return;
+        if (Build.VERSION.SDK_INT < 26 || !nativeControls() || controls.isVisible() || isCovered()) return;
         if (episode == null || lastState.positionMs < MIN_POSITION_MS) return;
         lastThumbnail = now;
         String id = episode.id;
@@ -1008,7 +1110,8 @@ public final class WatchActivity extends Activity {
 
         @Override public void onHideCustomView() {
             leaveFullscreen();
-            if (stream != null && program != null) wantFullscreen("");
+            if (stream != null ? program != null : isCovered()) wantFullscreen("");
+            else showSite("it has closed the full screen");
         }
 
         @Override public void onPermissionRequest(PermissionRequest request) {
@@ -1087,6 +1190,7 @@ public final class WatchActivity extends Activity {
         }
 
         private void showError(WebView view, String url, String reason) {
+            showSite("no connection");
             view.loadUrl("file:///android_asset/offline.html?url=" + Uri.encode(url) + "&err=" + Uri.encode(reason)
                     + "&lang=" + Language.current(WatchActivity.this));
         }
@@ -1100,6 +1204,7 @@ public final class WatchActivity extends Activity {
             root.removeView(view);
             view.destroy();
             createWebView();
+            showSite("out of memory");
             if (stream != null) skipProgram("out of memory");
             else web.loadUrl(url != null ? url : BuildConfig.START_URL);
             return true;
@@ -1126,7 +1231,13 @@ public final class WatchActivity extends Activity {
         super.onResume();
         resumed = true;
         web.onResume();
-        if (stream == null || leftAt == 0) return;
+        if (leftAt == 0) return;
+        if (direct && isCovered()) { // left while it was loading: whatever came since then was paused
+            wantFullscreen("");
+            bridge.send("play");
+            root.postDelayed(giveUp, START_WITHIN_MS);
+        }
+        if (stream == null) return;
         if (!placed || SystemClock.elapsedRealtime() - leftAt > AWAY_MS) rejoin();
         else if (leftRunning) bridge.send("play");
     }

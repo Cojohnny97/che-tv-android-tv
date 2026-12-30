@@ -87,6 +87,15 @@ Once per TV, so that the app may install its own updates:
 
     adb -s DEVICE shell appops set tv.family.che REQUEST_INSTALL_PACKAGES allow
 
+## The beta
+
+    ./gradlew assembleBeta
+    adb -s DEVICE install -r app/build/outputs/apk/beta/app-beta.apk
+
+It is an app of its own (`tv.family.che.beta`, with an orange strip in its picture) and does not touch the normal
+one: it has its own list of watched videos, and neither offers updates nor gets any. To give it to everybody, set
+`DIRECT` to `true` for all builds in `app/build.gradle`.
+
 ## Tests
 
     ./gradlew testDebugUnitTest      # the app, about 20 seconds
@@ -109,6 +118,8 @@ real TV. Taking a picture out of a real video (`FrameDecoder`) can only be tried
 | `StreamTest` | the channel's programme: which video comes when and from where, what is left out |
 | `ProgramTest` | the same on the screen: nothing of the site is seen in between, keys, breaks, failures |
 | `GuideTest` | the schedule with its marks, and the two languages |
+| `ShowsTest` | the app's own lists: order, all episodes, columns, special pages, what is blocked, memory |
+| `DirectTest` | from these lists into the video and back, without the site being seen |
 | `LateTest` | the site's pictures wait until the video runs |
 | `UpdateTest` | finding and installing updates, the start test |
 | `tests/pages/*.js` | the scripts in `app/src/main/assets`, on copies of the site's pages in `tests/pages/web` |
@@ -249,6 +260,10 @@ The app depends on these parts of the site:
 - The schedule comes as JSON, one TV day at a time, from about 6:20 to 6:20 in Moscow. `time_end` is the end of
   the first episode, not of the block. The episodes' addresses are numbered.
 
+- The lists of the beta: all shows come as JSON from `/api/projects`. A show's page has a tab for each season with
+  its first eight episodes; the season's number at "show more" leads to all of them, `/api/videos/NUMBER`. "Опасные
+  связи (18+)" has a page of its own, with a button for each season instead (`Shows.java`).
+
 The report contains an outline of the page and of the player. Change the copy in `tests/pages/web` first, so
 that a test fails, then the script.
 
@@ -258,7 +273,8 @@ that a test fails, then the script.
 |---|---|
 | `HomeActivity` | start screen |
 | `GuideActivity` | the schedule |
-| `BrowseActivity`, `Hero` | what both have in common: buttons, rows of videos, and the large picture |
+| `ShowsActivity`, `ShowActivity`, `Shows` | the beta: all shows, a show's episodes, and how they are read from the site |
+| `BrowseActivity`, `Hero` | what these have in common: buttons, rows of videos, and the large picture |
 | `Schedule`, `Stream`, `Availability` | the channel's programme: what is on, which video to play, what is blocked |
 | `Language` | Russian or German |
 | `WatchActivity` | the website, the remote control, full screen, the list |

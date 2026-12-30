@@ -52,5 +52,14 @@
     <string name="stream_missed">«%s» здесь недоступно, показываем следующее</string>
     <string name="stream_nothing">Не получилось включить эфир</string>
     <string name="stream_again">Нажмите OK, чтобы попробовать ещё раз</string>
+    <string name="all_episodes">Все выпуски</string>
     <string name="next_program">Следующая передача</string>
+
+    <!-- The lists of shows and episodes -->
+    <string name="kind_show">Шоу</string>
+    <string name="kind_serials">Сериалы</string>
+    <string name="kind_kino">Фильмы</string>
+    <string name="list_loading">Загружаем…</string>
+    <string name="list_failed">Не получилось загрузить</string>
+    <string name="website">Сайт</string>
 </resources>

@@ -87,7 +87,7 @@ final class Hero extends FrameLayout {
         shown = id;
         int mine = ++request;
         removeCallbacks(waiting);
-        waiting = () -> Pictures.load(image, picture, px(PICTURE_WIDTH), bitmap -> {
+        waiting = () -> Pictures.loadLarge(image, picture, px(PICTURE_WIDTH), bitmap -> {
             if (mine == request) fadeTo(bitmap);
         });
         postDelayed(waiting, REST_MS);

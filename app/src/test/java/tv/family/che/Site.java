@@ -16,7 +16,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
-/** A copy of the site's structure for the schedule: its list of programmes, the shows' and the episodes' pages. */
+/** A copy of the site's structure: the list of programmes, the shows' and the episodes' pages. */
 final class Site {
     static final long MINUTE = 60_000;
     final String address;
@@ -41,14 +41,16 @@ final class Site {
         }).start();
         ReflectionHelpers.setStaticField(Schedule.class, "site", address);
         ReflectionHelpers.setStaticField(Schedule.class, "last", null);
+        ReflectionHelpers.setStaticField(Shows.class, "site", address);
+        ReflectionHelpers.setStaticField(Shows.class, "last", null);
     }
 
     private void answer(Socket socket) throws IOException {
         BufferedReader in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
-        String path = in.readLine().split("[ ?]")[1];
+        String full = in.readLine().split(" ")[1], path = full.split("\\?")[0];
         for (String line = in.readLine(); line != null && !line.isEmpty(); ) line = in.readLine();
         asked.add(path);
-        String page = pages.get(path);
+        String page = pages.getOrDefault(full, pages.get(path));
         if (path.equals("/api/schedule")) {
             // All items are on the first day that is asked for.
             boolean first = asked.stream().filter(path::equals).count() % 2 == 1;
@@ -95,6 +97,12 @@ final class Site {
             page.append("<a href=\"").append(address).append(episode).append("\"\n data-vm-id=\"1\" class=\"card episode-link \" title=\"x\">");
         }
         pages.put(path, page.toString());
+        return this;
+    }
+
+    /** With or without what comes after the question mark. */
+    Site page(String path, String content) {
+        pages.put(path, content);
         return this;
     }
 
