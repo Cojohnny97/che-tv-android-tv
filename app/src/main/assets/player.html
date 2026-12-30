@@ -10,11 +10,12 @@
 // The site's player without the page around it, so that a video starts sooner. The app itself answers with
 // this at an address of the site (PlayerPage.java). What the player says is also heard by episodes.js.
 (function () {
-  var wanted = new URLSearchParams(location.search), video = wanted.get('video'), at = wanted.get('at');
+  var wanted = new URLSearchParams(location.search), video = wanted.get('video'), at = wanted.get('at'), over = wanted.get('over');
   window.__chePage = wanted.get('page'); // the site's page with the episode that is playing
   if (!/^\d+\/\d+$/.test(video)) return;
   var last = false, next = null, waiting = 0, frame = document.createElement('iframe');
   frame.id = 'frame_Player-module'; // as on the site, and so are the permissions
+  if (/^0\.\d+$/.test(over)) frame.name = 'che-tv ' + over; // for player.js
   frame.allow = 'autoplay; encrypted-media; fullscreen; clipboard-write';
 
   function tell(message) { if (window.cheTv) window.cheTv.postMessage(JSON.stringify(message)); }

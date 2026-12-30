@@ -19,6 +19,7 @@
   }
 
   function loadVersions(playlist) {
+    window.__cheLength = playlist.playlist.items[0].duration; // for player.js
     var stream = playlist.playlist.items[0].streams.filter(function (s) { return s.protocol === 'HLS' && !s.drm_type; })[0];
     if (!stream) return;
     known = stream.url;

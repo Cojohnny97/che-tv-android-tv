@@ -8,7 +8,7 @@ const EPISODE = 'https://chetv.ru/show/vlad/4-sezon/63-vypusk';
 
 (async () => {
   const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
-  const open = async (video, at) => {
+  const open = async (video, at, over) => {
     const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
     page.on('pageerror', e => check('no page error', false, e.message));
     page.sent = [];
@@ -19,7 +19,7 @@ const EPISODE = 'https://chetv.ru/show/vlad/4-sezon/63-vypusk';
       const path = new URL(r.request().url()).pathname;
       r.fulfill({ path: __dirname + '/web' + (path.startsWith('/player/') ? '/sitepl.html' : path) });
     });
-    await page.goto('http://127.0.0.1:8099/che-tv-player?' + new URLSearchParams({ video, page: EPISODE, ...(at === undefined ? {} : { at }) }));
+    await page.goto('http://127.0.0.1:8099/che-tv-player?' + new URLSearchParams({ video, page: EPISODE, ...(at === undefined ? {} : { at }), ...(over === undefined ? {} : { over }) }));
     await page.waitForTimeout(1300);
     return page;
   };
@@ -63,6 +63,39 @@ const EPISODE = 'https://chetv.ru/show/vlad/4-sezon/63-vypusk';
     check('nothing follows: the app is told', said(page, 'over').length === 1);
     await page.waitForTimeout(3200);
     check('the player went on by itself', said(page, 'next').length === 0);
+  }, async () => {
+    const page = await open('843/3040032', undefined, '0.4200');
+    // Where the video is sent to until it plays, if the player itself wants to go somewhere else first.
+    const begins = (page, length, own) => player(page).evaluate(async ([length, own]) => {
+      const sent = [], heard = [], wait = ms => new Promise(ok => setTimeout(ok, ms));
+      window.__cheLength = length;
+      v.pause();
+      let at = 0;
+      Object.defineProperty(v, 'currentTime', { configurable: true, get: () => at, set(to) { sent.push(at = to); setTimeout(() => v.dispatchEvent(new Event('seeking'))); } });
+      v.onseeking = () => heard.push(at);
+      v.src = URL.createObjectURL(await (await fetch('/raw.webm')).blob());
+      await wait(400);
+      if (own) v.currentTime = own;
+      await wait(100);
+      v.dispatchEvent(new Event('playing'));
+      const seen = JSON.stringify([sent, heard, at]);
+      v.currentTime = 5; // somebody jumps
+      await wait(50);
+      return seen + (heard.pop() === 5 ? '' : ' and hears of no jump');
+    }, [length, own]);
+    check('the address says nothing of it', !/0\.42/.test(player(page).url()), player(page).url());
+    let seen = await begins(page, 2665);
+    check('as far as it is on TV', seen === '[[1116],[],1116]', seen);
+    seen = await begins(page, 2665);
+    check('only the first one', seen === '[[],[],0]', seen);
+    seen = await begins(await open('843/3040032', undefined, '0.4200'), 2665, 685);
+    check('not where the player has left it', seen === '[[1116,685,1116],[],1116]', seen);
+    seen = await begins(await open('843/3040032', undefined, '0.0050'), 2665, 685);
+    check('from the beginning', seen === '[[685,0],[],0]', seen);
+    seen = await begins(await open('843/3040032', undefined, '0.9900'), 2665);
+    check('no further than a minute before the end', seen === '[[2604],[],2604]', seen);
+    seen = await begins(await open('843/3040032', undefined, '0.4200'), undefined, 685);
+    check('without the length it is up to the player', seen === '[[685],[685],685]', seen);
   }, async () => {
     const page = await open('843/3038397');
     await say(page, 'inited', { tracks: { next: { trackId: 3038402, caption: '57 выпуск', canonicalUrl: '/show/vlad/4-sezon/57-vypusk' } } });

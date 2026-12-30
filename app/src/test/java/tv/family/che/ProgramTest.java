@@ -168,6 +168,20 @@ public class ProgramTest {
         assertEquals("the next one from its beginning", 0, begins());
     }
 
+    /** The pages of shows for adults do not say it, but the player finds out in time. */
+    @Test public void howLongTheVideoIsIsNotKnownYet() throws Exception {
+        site.page(LONG + "/2_sezon/67_vyipusk", "<iframe src=\"https://odysseus.ctc.ru/player/843/67?autoplay=1\">");
+        open();
+        Uri opened = Uri.parse(Shadows.shadowOf(web).getLastLoadedUrl());
+        assertNull(opened.getQueryParameter("at"));
+        assertEquals("" + opened, 0.5f, Float.parseFloat(opened.getQueryParameter("over")), 0.01f);
+        fullscreen();
+        play("67", "playing", 594, 1200);
+        idle(500);
+        assertFalse(covered());
+        assertFalse("" + sent, sent.toString().contains("seek"));
+    }
+
     @Test public void theOldVersionTakesTheSitesPage() throws Exception {
         RuntimeEnvironment.getApplication().getSharedPreferences("settings", 0).edit().putBoolean("oldVersion", true).commit();
         open();

@@ -52,6 +52,9 @@ final class Stream {
             return at < FROM_START_MS ? 0 : Math.min(at, Math.max(0, durationMs - MIN_REST_MS));
         }
 
+        /** How much of it is over on TV, from 0 to 1. */
+        float over() { return roomMs <= 0 ? 0 : (float) intoMs / roomMs; }
+
         private boolean isAlmostOver() { return lengthMs > 0 && roomMs > 0 && lengthMs - lengthMs * intoMs / roomMs < MIN_REST_MS; }
     }
 

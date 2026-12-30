@@ -11,7 +11,7 @@ index-f4.m3u8
 
 #EXT-X-I-FRAME-STREAM-INF:BANDWIDTH=9519428,RESOLUTION=1920x1080,URI="iframes-f4.m3u8"
 `;
-const playlist = (...streams) => ({ playlist: { items: [{ streams }] } });
+const playlist = (...streams) => ({ playlist: { items: [{ streams, duration: 2665 }] } });
 const hls = { protocol: 'HLS', drm_type: null, url: site + '/vod/A/master.m3u8?s=1' }, dash = { protocol: 'DASH', drm_type: null, url: site + '/vod/A/manifest.mpd' };
 let bad = 0;
 const check = (name, ok, seen) => { if (!ok) bad++; console.log((ok ? 'ok   ' : 'FAIL ') + name + '  ' + (JSON.stringify(seen) || '')); };
@@ -32,15 +32,16 @@ const check = (name, ok, seen) => { if (!ok) bad++; console.log((ok ? 'ok   ' : 
     await page.goto(site + path);
     const code = await page.evaluate(() => fetch('/playlist/843/3040032', { method: 'GET', headers: { 'X-Iframe': 'true' } }).then(r => r.json().then(j => r.status)));
     await page.waitForTimeout(500);
-    const before = asked.slice();
+    const before = asked.slice(), length = await page.evaluate(() => window.__cheLength);
     const get = () => page.evaluate(url => fetch(url, { method: 'GET', headers: {} }).then(async r => ({ status: r.status, url: r.url, text: await r.text() })), hls.url);
     const first = await get(), after = asked.slice(), second = await get();
     await page.close();
-    return { code, before, first, after, second, all: asked };
+    return { code, length, before, first, after, second, all: asked };
   };
 
   let r = await start(playlist(dash, hls));
   check('versions and the pieces of the best one are asked for at once', r.code === 200 && r.before.join() === 'master.m3u8,index-f4.m3u8', r.before);
+  check('how long the video is', r.length === 2665, r.length);
   check('the player gets the list that is there, with its address', r.after.length === 2 && r.first.text.includes('# answer 1') && r.first.url === hls.url, r.after);
   check('and it is changed for the best quality', /640x360|80x45/.exec(r.first.text)[0] === '80x45' && r.first.text.includes('1920x1080'), r.first.text.length);
   check('the next time it is asked for as usual', r.second.text.includes('# answer 3'), r.all);

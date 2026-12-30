@@ -135,7 +135,7 @@ public final class StartTest extends Activity {
         started = SystemClock.elapsedRealtime();
         handler.postDelayed(giveUp, GIVE_UP_MS);
         pictures.hold(web);
-        web.loadUrl(now.way == Way.SITE ? video.address() : PlayerPage.address(video.id, video.page, video.positionMs));
+        web.loadUrl(now.way == Way.SITE ? video.address() : PlayerPage.address(video.id, video.page, video.positionMs, 0));
     }
 
     /** Called from the WebView's background threads. */

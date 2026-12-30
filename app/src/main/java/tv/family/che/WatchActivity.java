@@ -208,10 +208,12 @@ public final class WatchActivity extends Activity {
     }
 
     /** Opens a video's page, with or without what is around the player. It begins there; -1 is up to the site. */
-    private void open(History.Entry video, long positionMs) {
+    private void open(History.Entry video, long positionMs) { open(video, positionMs, 0); }
+
+    private void open(History.Entry video, long positionMs, float over) {
         bare = alone;
         pictures.hold(web);
-        web.loadUrl(bare ? PlayerPage.address(video.id, video.page, positionMs) : video.address());
+        web.loadUrl(bare ? PlayerPage.address(video.id, video.page, positionMs, over) : video.address());
     }
 
     private void explainKeys() { if (!settings.contains("jump")) setJumping(true); }
@@ -955,7 +957,7 @@ public final class WatchActivity extends Activity {
         History.Entry video = new History.Entry();
         video.id = found.video;
         video.page = found.address;
-        open(video, found.lengthMs > 0 || found.leftAtMs >= 0 ? found.startAt(found.lengthMs) : -1);
+        open(video, found.lengthMs > 0 || found.leftAtMs >= 0 ? found.startAt(found.lengthMs) : -1, found.over());
         wantFullscreen("");
         root.removeCallbacks(giveUp);
         if (resumed) root.postDelayed(giveUp, START_WITHIN_MS);

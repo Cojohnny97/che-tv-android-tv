@@ -99,16 +99,35 @@
   // The player loads the beginning of a video before it goes to the place it was told to begin at (startAt, only
   // from player.html). If the place is known before there is anything of the video, it loads only what is there.
   // It still goes there afterwards and would load the same again, if it heard of that.
-  var place = episode && +new URLSearchParams(location.search).get('startAt') || 0, placed = null;
+  var place = episode && +new URLSearchParams(location.search).get('startAt') || null, placed = null, insist = 0;
+  // In the channel's programme the app may only know how much of the video is over on TV and not how long it is.
+  // The player's playlist says that in time (ahead.js). The rest is as in Stream.java and PlayerPage.java.
+  var over = episode && /^che-tv (0\.\d+)$/.exec(window.name);
+  function placeOnTv() {
+    var at = window.__cheLength * over[1];
+    return at < 30 ? 0 : Math.floor(Math.min(at, window.__cheLength - 60) / 6) * 6;
+  }
   on('loadstart', function (v) {
-    if (!place || v.readyState > 0 || !/^blob:/.test(v.currentSrc)) return; // the player tests with a tiny video first
-    v.currentTime = place;
+    if (v.readyState > 0 || !/^blob:/.test(v.currentSrc)) return; // the player tests with a tiny video first
+    if (over && window.__cheLength > 0) {
+      place = placeOnTv();
+      insist = 3; // the player remembers where this video was left, which does not matter here
+    }
+    over = null;
+    if (place === null) return;
+    if (place) v.currentTime = place;
     placed = v;
   });
   window.addEventListener('seeking', function (e) {
-    if (e.target === placed && Math.abs(placed.currentTime - place) < 1) e.stopImmediatePropagation();
+    if (e.target !== placed) return;
+    var there = Math.abs(placed.currentTime - place) < 1;
+    if (there || insist) e.stopImmediatePropagation();
+    if (!there && insist) {
+      insist--;
+      placed.currentTime = place;
+    }
   }, true);
-  on('playing', function (v) { if (v === placed) { place = 0; placed = null; } }); // the next one begins at its beginning
+  on('playing', function (v) { if (v === placed) placed = place = null; }); // the next one begins at its beginning
   on('playing', started);
   on('emptied', function (v) { if (v === current) follow(); });
   on('pause', function (v) { if (Date.now() - chosen < 3000) note('paused ' + (Date.now() - chosen) + ' ms after the press'); });
