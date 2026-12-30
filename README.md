@@ -1,7 +1,8 @@
 # Че ТВ – chetv.ru on Android TV
 
-A small private Android TV app. It opens https://chetv.ru/show and makes the site usable with the
-TV remote. No notebook, no HDMI cable, no casting: the TV streams directly.
+A small private Android TV app. It shows what is on https://chetv.ru in lists of its own that are made for the
+TV remote, and plays the videos with the site's player. No notebook, no HDMI cable, no casting: the TV streams
+directly.
 
 This is an unofficial app for family use. It is not connected with the website or its owners.
 The newest version is under [Releases](../../releases). How to work on the app, connect to a TV, test and
@@ -10,16 +11,19 @@ find problems: [MAINTENANCE.md](MAINTENANCE.md).
 - **Start screen:** open the shows, or continue one of the last 60 watched videos. Each show has a
   row with its episodes, the one watched last on the left. The selected video is shown large above
   the rows; when the app opens, that is the one watched last. A video opens in full screen where it
-  was left. Only what was watched in full screen is in the list, not what the site starts by itself on
-  a show's page. Hold OK on a video to remove it. The list is stored only on the TV. The app's version is
-  shown in small letters beside the buttons.
+  was left. Only what was watched in full screen is in the list. Hold OK on a video to remove it, or to see all
+  episodes. The list is stored only on the TV. The app's version is shown in small letters beside the buttons.
+- **All shows** ("Все шоу"): shows, series and films, and the episodes of each season, all in the site's order,
+  see [below](#shows-and-videos).
 - **Today on Че** ("Сегодня на Че"): what the channel broadcasts today and tomorrow, at the TV's own time,
   and its programme as one stream, see [below](#the-channels-programme).
 - **Language:** the button at the top right of the start screen switches the app's own texts between Russian
   and German. Russian is the default, whatever the TV is set to. Names of shows and the site stay Russian.
-- **Website:** the arrows jump from object to object (videos, buttons, menu). On a page with a
-  video, the video is selected first, and again when another episode is started. Hold OK to switch to
-  a pointer that is moved with the arrows, and back. The app remembers the choice.
+- **Settings:** the button beside it leads back to the old version, up to 2.5: "Все шоу" and the videos then open
+  the site's pages, as described under "Website". Nothing is lost by changing, in both directions.
+- **Website:** the button "Сайт" in the lists opens the site itself. There the arrows jump from object to object
+  (videos, buttons, menu). On a page with a video, the video is selected first, and again when another episode is
+  started. Hold OK to switch to a pointer that is moved with the arrows, and back. The app remembers the choice.
 - **Full screen video:** the standard Android player controls, connected to the site's video. While
   skipping, a row of small pictures shows where the video will go on: exactly at the large one in the
   middle. The video jumps as soon as the skipping stops.
@@ -47,23 +51,24 @@ also there as a video. So the app puts the programme together itself (`Schedule.
 OK on a programme plays it, also an earlier or later one, holding OK opens the show's page. What is watched here
 does not appear on the start screen; the last programme can be continued from the schedule.
 
-## The beta
+## Shows and videos
 
-A second app, "Че ТВ Beta", that can be installed beside the normal one. In it the site is not seen any more:
-
-- **All shows** is a list of the app itself: shows, series and films in the site's order (`ShowsActivity`).
 - **A show** has a row for each season with its episodes, also in the site's order (`ShowActivity`). The episode
   watched last is selected, and how far each one was watched is visible.
 - **A video** starts at once, in full screen, in the best quality and where it was left. Until it runs, its picture
-  covers the site. Back leads to the list it was chosen in.
+  is shown. Back leads to the list it was chosen in, and "Все выпуски" to the show's episodes.
+- **The next episode** follows by itself, after this one has been shown to its very end. After the newest one the
+  app goes back to the list.
 - What is blocked outside Russia is marked as in the schedule.
 
 The lists are kept on the TV and are there at once. If one is older than half an hour, the site is asked while the
 old one can already be used, and what is new appears by itself. Without a connection the old one stays. While
 nothing is known yet, grey places show where the pictures will be.
 
-The site itself is still there: behind the button "Сайт", and by itself if a video does not start within 45 seconds.
-The normal app contains the same code, but does not use it; the switch is `DIRECT` in `app/build.gradle`.
+For a video the app opens a page of its own with nothing but the site's player (`PlayerPage.java`, `player.html`).
+If the player cannot be loaded, or the video does not start within 45 seconds, the site's page is opened instead.
+
+"Че ТВ Beta" is a second app with the same functions, to try something out beside the normal one.
 
 ## Ads
 
@@ -86,9 +91,9 @@ The normal app contains the same code, but does not use it; the switch is `DIREC
 The button "Плеер сайта" (top right, visible with the controls) shows the site's own player
 with the pointer, for example to choose the quality. Back returns to the native controls.
 
-Holding Back leads to the start screen from the app's own lists, too.
+Holding Back leads to the start screen from everywhere, also from the lists.
 
-Whoever goes back page by page is told once per visit that Back can be held, until it has been used once.
+Whoever goes back page by page on the site is told once per visit that Back can be held, until it has been used once.
 
 ## Install on the TV
 
@@ -134,9 +139,9 @@ there have to be two secrets:
 
 ## Start test
 
-Measures how long the video watched last takes to start in three ways: as in version 2.0, as now,
-and without any pictures and fonts of the site. Each is measured six times without sound; it takes
-about four minutes. The list of watched videos is not changed. It can only be opened with adb:
+Measures how long the video watched last takes to start in two ways: on the site's page, as up to version 2.5, and
+with only the player. Each is measured eight times without sound; it takes about five minutes. The list of watched
+videos is not changed. It can only be opened with adb:
 
     adb -s DEVICE-FROM-THE-LIST shell am force-stop tv.family.che
     adb -s DEVICE-FROM-THE-LIST shell am start -n tv.family.che/.StartTest
@@ -144,11 +149,21 @@ about four minutes. The list of watched videos is not changed. It can only be op
 
 ## Fast start
 
-Two things delayed the video (measured with the start test on the TV, 25 starts):
+On an old TV with a poor connection a video now runs after 6 seconds instead of 20 (start test, middle of eight
+starts each); at a time when the connection was worse, after 11 instead of 22. The reasons:
 
-- The site's visitor counters are left out (`TRACKERS` in `AdBlocker.java`): about 1.7 seconds.
-- A video opened from the start screen comes first, the pictures of the page follow as soon as it
-  runs, after 12 seconds, or at the first key press (`LatePictures.java`, `pictures.js`).
+- **Only the player** (`player.html`): the site's page asks for more than a hundred other files first.
+- **Android's WebView is ready** before a video is chosen (`WarmUp.java`): it is started while nobody presses a key.
+- **The lists of a video early** (`ahead.js`): the player asks for them one after the other, and only when it is done
+  with other things. They are loaded as soon as it is known where they are.
+- **The right piece at once** (`player.js`): the player loads the beginning first and then goes to the place where the
+  video was left. The app sets that place before anything is loaded. It is always the beginning of a piece of six
+  seconds, so that the TV does not have to work through the pictures before it. A video therefore continues up to six
+  seconds before the place where it was left.
+- **Full screen while the video is loading**, behind its picture.
+- Visitor counters are left out (`TRACKERS` in `AdBlocker.java`).
+- On the site's pages the video comes first, the pictures follow as soon as it runs, after 12 seconds, or at the
+  first key press (`LatePictures.java`, `pictures.js`).
 
 The picture quality has no part in this: it is always the best one the connection can carry.
 
@@ -169,7 +184,7 @@ usual, only with the time bar.
 
 ## If something does not work
 
-The app keeps a report of the last visit: page and request addresses without their parameters,
+The app keeps a report of the last visit, with the time in UTC: page and request addresses without their parameters,
 and how the page around the video is built. No cookies, no typed text. Copy it to the computer:
 
     adb -s DEVICE-FROM-THE-LIST pull /sdcard/Android/data/tv.family.che/files/report.txt ~/Downloads/
@@ -184,6 +199,6 @@ The APK is written to `app/build/outputs/apk/release/`.
 - Signing: put the key `che-tv.jks` into this folder, and next to it `keystore.properties` with the line
   `password=…`. Git ignores both. Without them the app can be tested, but not installed as an update.
   Keep the key: updates only install over the old app if they are signed with the same one.
-- Builds on a computer have the version 2.5.0, older than every release of 2.5 from GitHub.
+- Builds on a computer have the version 2.6.0, older than every release of 2.6 from GitHub.
 
 The page tests contain copies of hls.js and Video.js (Apache License 2.0) and Swiper (MIT License).

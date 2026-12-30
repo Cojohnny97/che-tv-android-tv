@@ -3,5 +3,6 @@
     <style name="AppTheme" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@android:color/black</item>
         <item name="android:windowFullscreen">true</item>
+        <item name="android:colorAccent">#E8532B</item> <!-- Hero.ACCENT, for the dialogs -->
     </style>
 </resources>

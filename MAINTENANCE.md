@@ -93,8 +93,7 @@ Once per TV, so that the app may install its own updates:
     adb -s DEVICE install -r app/build/outputs/apk/beta/app-beta.apk
 
 It is an app of its own (`tv.family.che.beta`, with an orange strip in its picture) and does not touch the normal
-one: it has its own list of watched videos, and neither offers updates nor gets any. To give it to everybody, set
-`DIRECT` to `true` for all builds in `app/build.gradle`.
+one: it has its own list of watched videos, and neither offers updates nor gets any.
 
 ## Tests
 
@@ -119,7 +118,8 @@ real TV. Taking a picture out of a real video (`FrameDecoder`) can only be tried
 | `ProgramTest` | the same on the screen: nothing of the site is seen in between, keys, breaks, failures |
 | `GuideTest` | the schedule with its marks, and the two languages |
 | `ShowsTest` | the app's own lists: order, all episodes, columns, special pages, what is blocked, memory |
-| `DirectTest` | from these lists into the video and back, without the site being seen |
+| `DirectTest` | from these lists into the video and back, without the site being seen; the next episode; what if the player does not come |
+| `WarmUpTest` | Android's WebView is started while nobody presses a key |
 | `LateTest` | the site's pictures wait until the video runs |
 | `UpdateTest` | finding and installing updates, the start test |
 | `tests/pages/*.js` | the scripts in `app/src/main/assets`, on copies of the site's pages in `tests/pages/web` |
@@ -157,7 +157,9 @@ Worth trying after a bigger change:
    and the video goes on exactly at the picture and the time in the middle. Try it right after the start too.
 5. Back: hides the controls, leaves full screen, then the page, then the start screen with the same video selected.
    Held for a second, on the site and in a video: the start screen at once, without sound.
-6. "Все шоу": arrows on the site, open a show, start an episode.
+6. "Все шоу": arrows in the list, open a show, start an episode. Shortly before its end: it is shown to its last
+   second, and the next one follows with the right name.
+   The same with "Старая версия" in the settings: arrows on the site, open a show, start an episode.
 7. Home button while a video is still loading: no sound may start.
 8. "Сегодня на Че": what is on now is selected. OK plays it, Back leads to the schedule. Leave it for some
    minutes: it comes back with what is on by then.
@@ -193,13 +195,13 @@ Then on a TV: the app asks at most every six hours. To make it ask at once, clos
 
 ### Version numbers
 
-`app/build.gradle` has `versionCode 400 + number` and `versionName "2.5.$number"`. The number is that of the
+`app/build.gradle` has `versionCode 500 + number` and `versionName "2.6.$number"`. The number is that of the
 release run on GitHub and goes up by itself. Failed runs count too, so there can be gaps.
 
-For a bigger step raise both, for example to `500 + number` and `"2.6.$number"`. The number does not start
+For a bigger step raise both, for example to `600 + number` and `"2.7.$number"`. The number does not start
 again. `versionCode` must never become smaller, or Android refuses the update.
 
-The start screen shows both beside the buttons, for example "Версия 2.5.9 (409)".
+The start screen shows both beside the buttons, for example "Версия 2.6.11 (511)".
 
 Do not rename `release.yml`: the numbers would start again at 1.
 
@@ -235,6 +237,9 @@ It contains the addresses of the videos. Do not publish it, and replace them bef
 | The arrows do nothing useful on the site | the site was rebuilt: `nav.js`. Hold OK to use the pointer meanwhile |
 | No native controls in full screen | `player.js` no longer finds the video |
 | The next episode starts before the end | `player.js` no longer finds the cross in the countdown; the report has a line "the next episode waits" if it did |
+| The next episode does not come at all | in some episodes the site has not set where the last part begins. Three seconds after the end the app then opens the next one itself: the report has a line "the player does not go on" (`player.html`, `WatchActivity.openNext`) |
+| Videos open on the site's page | the report has a line "no player" with the reason, then `PlayerPage.java` and `player.html`. Or "Старая версия" is chosen in the settings |
+| A video starts at 0 and then jumps | `player.js`, the part with `startAt`; the report has a line "command seek" |
 | Videos are missing from the list, or have wrong names | `episodes.js`, or the title bar in `player.js` |
 | No pictures while skipping | the report has lines with "previews": how many, or why not. No such line: `previews.js` did not find the list. After an error ("yet") the app tries again |
 | Only 720p | `quality.js`; the report has lines with "qualities" and "picture is" |
@@ -257,10 +262,16 @@ The app depends on these parts of the site:
   this countdown (`CountdownProgress…closeBtn`), so that the episode is shown to its end.
 - The player keeps its address when it goes on to the next episode. It announces it to the page with the message
   `new_track`; the number in it is also on the episode's card (`data-vm-id`).
+- The player talks to the page around it with messages: `getPageLocation` (it waits up to 1.5 seconds for the answer),
+  `inited` with the episodes before and after, `inited-player`, `new_track`, `ended`, `error` with the number 102 for a
+  blocked video. `player.html` answers and passes on what the app has to know. With `startAt=SECONDS` in its address
+  the player begins there.
+- It asks for `/playlist/PROJECT/VIDEO`, then for `master.m3u8` (each request can end at another server), then for the
+  pieces' list, then for pieces of six seconds (`ahead.js`).
 - The schedule comes as JSON, one TV day at a time, from about 6:20 to 6:20 in Moscow. `time_end` is the end of
   the first episode, not of the block. The episodes' addresses are numbered.
 
-- The lists of the beta: all shows come as JSON from `/api/projects`. A show's page has a tab for each season with
+- The app's own lists: all shows come as JSON from `/api/projects`. A show's page has a tab for each season with
   its first eight episodes; the season's number at "show more" leads to all of them, `/api/videos/NUMBER`. "Опасные
   связи (18+)" has a page of its own, with a button for each season instead (`Shows.java`). The answers are kept in
   `cache/lists`, but only if they could be read.
@@ -274,12 +285,14 @@ that a test fails, then the script.
 |---|---|
 | `HomeActivity` | start screen |
 | `GuideActivity` | the schedule |
-| `ShowsActivity`, `ShowActivity`, `Shows` | the beta: all shows, a show's episodes, and how they are read from the site |
+| `ShowsActivity`, `ShowActivity`, `Shows` | all shows, a show's episodes, and how they are read from the site |
 | `SiteListActivity` | shows what is known of a list at once and asks the site for what is new |
 | `BrowseActivity`, `Hero` | what all these screens have in common: buttons, rows of videos, and the large picture |
 | `Schedule`, `Stream`, `Availability` | the channel's programme: what is on, which video to play, what is blocked |
 | `Language` | Russian or German |
-| `WatchActivity` | the website, the remote control, full screen, the list |
+| `WatchActivity` | the videos and the website, the remote control, full screen, the list |
+| `PlayerPage`, `assets/player.html` | the app's own page with only the site's player |
+| `WarmUp` | starts Android's WebView before it is needed |
 | `PlayerBridge`, `WebPlayer` | connect the site's video with Android's player controls |
 | `Previews`, `FrameDecoder` | load the pictures for skipping, take them out of the video |
 | `Filmstrip` | shows them in a row while skipping |
@@ -298,6 +311,7 @@ In `app/src/main/assets`, added to every page before the site's own scripts:
 | `nav.js` | arrows jump from object to object |
 | `episodes.js` | which episode is playing, opening a certain one |
 | `quality.js` | best picture quality |
+| `ahead.js` | loads the lists of a video before the player asks for them |
 | `previews.js` | finds the list of pictures for skipping |
 | `pictures.js` | loads the pictures that were kept back |
 | `layout.js` | lays the page out as on a notebook |
@@ -310,7 +324,11 @@ The way of a key press in full screen: `WatchActivity.playerKey` → the Android
 - The player is in a frame of another site. The page cannot look into it, so the scripts run in every frame
   and report to the app separately.
 - Browsers only allow full screen after a real press. The app therefore really presses the player.
-- The site remembers the position in an episode itself. The app only jumps if the site starts at 0.
+- The site remembers the position in an episode itself. On the site's pages the app only jumps if the site starts at 0.
+  On its own page it tells the player where to begin, and in the channel's programme that place counts, whatever the
+  player remembers.
+- A press on a video that is running pauses it. While it is still loading, only one press may lead to full screen
+  (`early` in `player.js`).
 - Removing the selected view makes Android select another one for a moment, which looks like a choice.
 - While the player controls fade out, Android selects the settings button, because it disappears last.
 - Every screen needs `Language.wrap`, otherwise it appears in the TV's language. A new text belongs into
