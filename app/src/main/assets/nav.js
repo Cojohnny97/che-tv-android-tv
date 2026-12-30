@@ -179,8 +179,8 @@
   }
 
   /** Tells the player's frame (player.js) that the coming press means its video. */
-  function announce(player) {
-    (player.matches('iframe') ? player.contentWindow : window).postMessage({ cheTv: 'enlarge' }, '*');
+  function announce(player, early) {
+    (player.matches('iframe') ? player.contentWindow : window).postMessage({ cheTv: 'enlarge', early: early }, '*');
   }
 
   window.__cheNav = function (command) {
@@ -190,13 +190,13 @@
       return { ok: true };
     }
     if (!document.body) return { ok: true };
-    if (command === 'player') {
+    if (command === 'player' || command === 'early') {
       var player = findPlayer();
       if (!player) return { ok: true };
       if (active) select(player); else reveal(player);
       var middle = spot(player);
       if (!middle) return { ok: true };
-      announce(player);
+      announce(player, command === 'early');
       return { ok: true, tap: middle, player: true };
     }
     if (!active) { active = true; requestAnimationFrame(draw); }

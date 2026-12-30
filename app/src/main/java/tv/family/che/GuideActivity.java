@@ -22,6 +22,8 @@ import java.util.Locale;
 public final class GuideActivity extends BrowseActivity {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable refresh = this::load;
+    /** So many programmes fit on the screen; those further to the right are built afterwards. */
+    private static final int SEEN = 6;
     private Availability availability;
     private File pictures;
     private Schedule schedule;
@@ -111,15 +113,20 @@ public final class GuideActivity extends BrowseActivity {
         for (List<Schedule.Item> items : schedule.days) {
             String date = dates.format(new Date(items.get(0).start));
             Shelf shelf = new Shelf(getString(day++ == 0 ? R.string.today : R.string.tomorrow, date));
-            for (Schedule.Item item : items) {
-                View card = card(item, now);
-                shelf.add((Card) card);
+            int count = Math.min(items.size(), SEEN);
+            for (int i = 0; i < items.size(); i++) {
+                if (items.get(i) == current || items.get(i).id.equals(last)) count = Math.max(count, Math.min(items.size(), i + SEEN));
+            }
+            for (Schedule.Item item : items.subList(0, count)) {
+                Card card = card(item, now);
+                shelf.add(card);
                 if (item == current) {
                     live = card;
                     shelf.beginAt(card);
                 }
                 if (item.id.equals(last)) focus = card;
             }
+            shelf.addLater(items.subList(count, items.size()), item -> card(item, now));
         }
         show(focus != null ? focus : live != null ? live : play);
     }
@@ -172,7 +179,7 @@ public final class GuideActivity extends BrowseActivity {
 
     private void openShow(Schedule.Item item) {
         if (item.page.isEmpty() || availability.of(item) == Availability.State.MISSING) return;
-        if (HomeActivity.direct) {
+        if (HomeActivity.isDirect(this)) {
             ShowActivity.open(this, item.page, item.show, item.image);
             return;
         }

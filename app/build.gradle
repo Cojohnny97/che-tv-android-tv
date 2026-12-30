@@ -27,8 +27,6 @@ android {
         versionName "2.5.$number"
         // The page the app opens. Change this to start somewhere else on the site.
         buildConfigField 'String', 'START_URL', '"https://chetv.ru/show"'
-        // Own lists of the shows and episodes instead of the site's pages, see HomeActivity.direct.
-        buildConfigField 'boolean', 'DIRECT', 'false'
     }
     buildFeatures { buildConfig true }
 
@@ -50,7 +48,6 @@ android {
             initWith debug
             applicationIdSuffix '.beta'
             versionNameSuffix '-beta'
-            buildConfigField 'boolean', 'DIRECT', 'true'
         }
         release {
             if (hasKey) signingConfig signingConfigs.family

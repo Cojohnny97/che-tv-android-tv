@@ -238,6 +238,20 @@ final class Shows {
         return show;
     }
 
+    /** An episode with only its number and its page known, as the show's list has it; null if it is not there. */
+    static Episode find(History.Entry video) {
+        String page = pageOf(video.page);
+        Kept<List<Season>> known = known(page, video);
+        try {
+            if (known == null) known = load(page, video, false);
+            if (!has(known.value, video.id)) known = load(page, video, true); // newer than the list
+        } catch (IOException e) {
+            return null;
+        }
+        for (Season season : known.value) for (Episode episode : season.episodes) if (episode.id.equals(video.id)) return episode;
+        return null;
+    }
+
     static boolean has(List<Season> seasons, String id) {
         for (Season season : seasons) if (season.has(id)) return true;
         return false;

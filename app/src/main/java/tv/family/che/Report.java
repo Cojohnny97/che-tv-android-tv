@@ -7,6 +7,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -29,9 +30,9 @@ final class Report {
     }
 
     void add(String line) {
-        long now = System.currentTimeMillis() % 86_400_000 / 1000;
+        long ms = System.currentTimeMillis() % 86_400_000, now = ms / 1000;
         WRITER.execute(() -> {
-            byte[] bytes = (now / 3600 + ":" + now / 60 % 60 + ":" + now % 60 + " " + line + "\n").getBytes();
+            byte[] bytes = String.format(Locale.ROOT, "%02d:%02d:%02d.%03d %s%n", now / 3600, now / 60 % 60, now % 60, ms % 1000, line).getBytes();
             if (size + bytes.length > MAX_BYTES) return;
             size += bytes.length;
             try (FileOutputStream out = new FileOutputStream(file, true)) {

@@ -7,6 +7,7 @@ import android.view.View;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 
 /** All shows, series and films, in the site's order. OK opens the episodes. */
@@ -37,24 +38,29 @@ public final class ShowsActivity extends SiteListActivity<List<Shows.Show>> {
     @Override void showList() {
         String last = selected;
         showButtons();
-        View focus = last == null ? lastButton() : null, first = null;
+        View[] focus = { last == null ? lastButton() : null, null };
+        List<Runnable> rows = new ArrayList<>();
+        int selectedRow = 0;
         for (int kind = 0; kind < Shows.KINDS.length; kind++) {
-            String heading = getString(HEADINGS[kind]);
-            Shelf line = null;
-            int column = 0;
-            for (Shows.Show show : list.value) {
-                if (!show.kind.equals(Shows.KINDS[kind])) continue;
-                if (column % COLUMNS == 0) {
-                    line = new Shelf(column == 0 ? heading : null, true);
-                }
-                column++;
-                Card card = card(show);
-                line.add(card);
-                if (first == null) first = card;
-                if (show.page.equals(last)) focus = card;
+            List<Shows.Show> shows = new ArrayList<>();
+            for (Shows.Show show : list.value) if (show.kind.equals(Shows.KINDS[kind])) shows.add(show);
+            for (int from = 0; from < shows.size(); from += COLUMNS) {
+                List<Shows.Show> row = shows.subList(from, Math.min(shows.size(), from + COLUMNS));
+                for (Shows.Show show : row) if (show.page.equals(last)) selectedRow = rows.size();
+                String heading = from == 0 ? getString(HEADINGS[kind]) : null;
+                rows.add(() -> {
+                    Shelf line = new Shelf(heading, true);
+                    for (Shows.Show show : row) {
+                        Card card = card(show);
+                        line.add(card);
+                        if (focus[1] == null) focus[1] = card;
+                        if (show.page.equals(last)) focus[0] = card;
+                    }
+                });
             }
         }
-        show(focus != null ? focus : first);
+        build(rows, selectedRow);
+        show(focus[0] != null ? focus[0] : focus[1]);
     }
 
     private Card card(Shows.Show show) {

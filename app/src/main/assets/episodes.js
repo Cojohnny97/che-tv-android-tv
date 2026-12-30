@@ -90,7 +90,7 @@
     if (!card && !n.episode && !strange) card = cards.filter(function (c) { return c.matches('.active, .watching'); })[0];
     var og = document.querySelector('meta[property="og:image"]');
     return {
-      page: location.origin + location.pathname + location.search,
+      page: window.__chePage || location.origin + location.pathname + location.search, // see player.html
       show: text('[class*="project-title"], [class*="project__title"]') || text('.breadcrumbs__last-item'),
       episode: (card && text('[class*="title"]', card)) || name,
       image: picture(card) || picture(document.querySelector('[class*="project-poster"], [class*="project__cover"]'))

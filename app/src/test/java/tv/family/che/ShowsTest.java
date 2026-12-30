@@ -404,10 +404,12 @@ public class ShowsTest {
         open(ShowsActivity.class, new Intent());
         minutesPass(31);
         shows("show", "Novoe", "Vlad", "Util", "Svyazi");
+        site.gate = new java.util.concurrent.CountDownLatch(1);
         openAgain(ShowsActivity.class);
         assertEquals("Vlad", now());
         focus().focusSearch(View.FOCUS_RIGHT).requestFocus();
         assertEquals("the old list until the site has answered", "Util", now());
+        site.gate.countDown();
         idle(1500);
         assertTrue(rows(), rows().startsWith("Шоу|Novoe|"));
         assertEquals("where the viewer was", "Util", now());
@@ -663,22 +665,15 @@ public class ShowsTest {
         assertEquals("https://pictures.test/20.jpeg", seasons.get(0).episodes.get(0).image);
     }
 
-    @Test public void onlyInTheBeta() throws Exception {
-        Context context = RuntimeEnvironment.getApplication();
-        assertFalse(HomeActivity.direct);
-        controller = Robolectric.buildActivity(HomeActivity.class).setup();
-        idle(300);
-        focus().performClick();
-        Intent intent = started();
-        assertEquals(WatchActivity.class.getName(), intent.getComponent().getClassName());
-        assertNull(intent.getStringExtra(WatchActivity.EXTRA_URL));
-        HomeActivity.direct = true;
-        try {
+    @Test public void theButtonOnTheStartScreenOpensThisListOrTheSite() throws Exception {
+        for (boolean old : new boolean[] { false, true }) {
+            RuntimeEnvironment.getApplication().getSharedPreferences("settings", 0).edit().putBoolean("oldVersion", old).commit();
+            controller = Robolectric.buildActivity(HomeActivity.class).setup();
+            idle(300);
             focus().performClick();
-            assertEquals(ShowsActivity.class.getName(), started().getComponent().getClassName());
-        } finally {
-            HomeActivity.direct = false;
+            Intent intent = started();
+            assertEquals(old ? WatchActivity.class.getName() : ShowsActivity.class.getName(), intent.getComponent().getClassName());
+            assertNull(intent.getStringExtra(WatchActivity.EXTRA_URL));
         }
-        assertEquals("tv.family.che", context.getPackageName());
     }
 }

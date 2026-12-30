@@ -76,30 +76,37 @@ public final class ShowActivity extends SiteListActivity<List<Shows.Season>> {
     }
 
     @Override void showList() {
-        String last = selected;
         History.Entry newest = history.latest(page);
-        if (newest != null && !newest.id.equals(latest)) last = latest = newest.id;
+        boolean watchedMore = newest != null && !newest.id.equals(latest);
+        if (watchedMore) latest = newest.id;
+        String last = watchedMore ? latest : selected;
         watched.clear();
         for (History.Entry entry : history.list()) watched.put(entry.id, entry);
 
         showButtons();
-        View focus = last == null ? lastButton() : null, first = null;
+        View[] focus = { last == null ? lastButton() : null, null };
+        List<Runnable> rows = new ArrayList<>();
+        int selectedRow = 0;
         for (Shows.Season season : list.value) {
-            List<Shows.Episode> episodes = season.episodes;
-            int count = episodes.size();
-            if (count > FIRST && !season.has(last)) count = FIRST;
-            Shelf shelf = new Shelf(season.name.isEmpty() ? title : Language.episode(this, season.name));
-            boolean blocked = availability.of(episodes.get(0).address) == Availability.State.BLOCKED;
-            for (Shows.Episode episode : episodes.subList(0, count)) {
-                Card card = card(episode, blocked);
-                shelf.add(card);
-                if (first == null) first = card;
-                if (episode.id.equals(last)) focus = card;
-            }
-            int shown = count;
-            if (!season.complete || shown < episodes.size()) shelf.onReached(() -> showRest(season, shelf, shown, blocked));
+            if (season.has(last)) selectedRow = rows.size();
+            rows.add(() -> {
+                List<Shows.Episode> episodes = season.episodes;
+                int count = Math.min(episodes.size(), FIRST);
+                for (int i = 0; i < episodes.size(); i++) if (episodes.get(i).id.equals(last)) count = Math.min(episodes.size(), i + FIRST);
+                Shelf shelf = new Shelf(season.name.isEmpty() ? title : Language.episode(this, season.name));
+                boolean blocked = availability.of(episodes.get(0).address) == Availability.State.BLOCKED;
+                for (Shows.Episode episode : episodes.subList(0, count)) {
+                    Card card = card(episode, blocked);
+                    shelf.add(card);
+                    if (focus[1] == null) focus[1] = card;
+                    if (episode.id.equals(last)) focus[0] = card;
+                }
+                int shown = count;
+                if (!season.complete || shown < episodes.size()) shelf.onReached(() -> showRest(season, shelf, shown, blocked));
+            });
         }
-        show(focus != null ? focus : first);
+        build(rows, selectedRow);
+        show(focus[0] != null ? focus[0] : focus[1]);
     }
 
     /** The season's other episodes, which the site's page only has after "show more". */
@@ -114,11 +121,7 @@ public final class ShowActivity extends SiteListActivity<List<Shows.Season>> {
             }
             main.post(() -> {
                 if (isDestroyed() || mine != list.value || !shelf.isThere()) return;
-                List<Card> more = new ArrayList<>();
-                for (Shows.Episode episode : season.episodes.subList(shown, season.episodes.size())) {
-                    more.add(card(episode, blocked));
-                }
-                shelf.addLater(more);
+                shelf.addLater(season.episodes.subList(shown, season.episodes.size()), episode -> card(episode, blocked));
             });
         }).start();
     }

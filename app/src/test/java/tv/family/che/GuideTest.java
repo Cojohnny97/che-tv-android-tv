@@ -120,8 +120,14 @@ public class GuideTest {
         assertTrue(texts(focus()), texts(focus()).contains("Недоступно|"));
         focus().performClick();
         Intent intent = started();
+        assertEquals("only the show's episodes", ShowActivity.class.getName(), intent.getComponent().getClassName());
+        assertEquals(site.address + ARMY, intent.getStringExtra("page"));
+        oldVersion(true);
+        focus().performClick();
+        intent = started();
         assertEquals("only the show's page", site.address + ARMY, intent.getStringExtra(WatchActivity.EXTRA_URL));
         assertTrue(intent.getBooleanExtra(WatchActivity.EXTRA_BROWSE, false));
+        oldVersion(false);
 
         go(View.FOCUS_RIGHT);
         assertEquals("Фильм|TIME ∙ 5 выпуск|На сайте этого нет|", hero());
@@ -133,9 +139,13 @@ public class GuideTest {
         go(View.FOCUS_RIGHT);
         assertEquals("Улетное видео|TIME ∙ 5 выпуск|Этого выпуска на сайте нет, покажем другой|", hero());
         focus().performLongClick();
-        assertEquals(site.address + LONG, started().getStringExtra(WatchActivity.EXTRA_URL));
+        assertEquals(site.address + LONG, started().getStringExtra("page"));
         go(View.FOCUS_RIGHT);
         assertEquals("other seasons of this show are blocked", "+100500|TIME ∙ 540 выпуск|Смотреть|", hero());
+    }
+
+    private static void oldVersion(boolean on) {
+        org.robolectric.RuntimeEnvironment.getApplication().getSharedPreferences("settings", 0).edit().putBoolean("oldVersion", on).commit();
     }
 
     @Test public void buttonPlaysWhatIsOnNow() throws Exception {
@@ -176,6 +186,8 @@ public class GuideTest {
         String russian = texts(window());
         assertTrue(russian, russian.contains("Все шоу|Сегодня на Че|") && russian.endsWith("Deutsch|"));
         go(View.FOCUS_RIGHT, View.FOCUS_RIGHT);
+        assertEquals("Настройки", focus().getContentDescription());
+        go(View.FOCUS_RIGHT);
         assertEquals("Deutsch", ((TextView) focus()).getText().toString());
         focus().performClick();
         idle(300);

@@ -54,6 +54,10 @@ final class PlayerBridge {
         default void onPreviews(String id, String address) { }
         /** The player says that this video may not be watched in this country. */
         default void onBlocked(String id) { }
+        /** The player is there, its video not yet. Only from a page of the app itself, see PlayerPage. */
+        default void onPlayer() { }
+        /** The video has ended and nothing follows it. Only from a page of the app itself, see PlayerPage. */
+        default void onOver() { }
     }
 
     private JavaScriptReplyProxy frame;
@@ -82,6 +86,10 @@ final class PlayerBridge {
                             listener.onReady();
                         } else if (json.has("blocked")) {
                             listener.onBlocked(json.getString("blocked"));
+                        } else if (json.has("player")) {
+                            listener.onPlayer();
+                        } else if (json.has("over")) {
+                            listener.onOver();
                         } else if (json.has("previews")) {
                             String address = json.getString("previews");
                             if (address.startsWith("https://")) listener.onPreviews(json.optString("id"), address);
@@ -94,8 +102,8 @@ final class PlayerBridge {
                         // Not from player.js.
                     }
                 });
-        for (String script : new String[] { "layout.js", "pictures.js", "quality.js", "previews.js", "player.js",
-                "episodes.js", "nav.js" }) {
+        for (String script : new String[] { "layout.js", "pictures.js", "quality.js", "previews.js", "ahead.js",
+                "player.js", "episodes.js", "nav.js" }) {
             WebViewCompat.addDocumentStartJavaScript(webView,
                     readAsset(webView.getContext(), script), everywhere);
         }

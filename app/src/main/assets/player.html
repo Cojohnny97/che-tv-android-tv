@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Че</title>
+<style>html, body { margin: 0; height: 100%; background: #000; overflow: hidden } iframe { position: fixed; left: 0; top: 0; width: 100%; height: 100%; border: 0 }</style>
+</head>
+<body>
+<script>
+// The site's player without the page around it, so that a video starts sooner. The app itself answers with
+// this at an address of the site (PlayerPage.java). What the player says is also heard by episodes.js.
+(function () {
+  var wanted = new URLSearchParams(location.search), video = wanted.get('video'), at = wanted.get('at');
+  window.__chePage = wanted.get('page'); // the site's page with the episode that is playing
+  if (!/^\d+\/\d+$/.test(video)) return;
+  var last = false, frame = document.createElement('iframe');
+  frame.id = 'frame_Player-module'; // as on the site, and so are the permissions
+  frame.allow = 'autoplay; encrypted-media; fullscreen; clipboard-write';
+
+  function tell(message) { if (window.cheTv) window.cheTv.postMessage(JSON.stringify(message)); }
+
+  window.addEventListener('message', function (e) {
+    if (e.source !== frame.contentWindow || !e.data) return;
+    var payload = e.data.payload || {};
+    switch (e.data.event) {
+      case 'getPageLocation': // the player waits up to 1.5 seconds for the answer
+        e.source.postMessage({ event: 'setPageLocation', location: window.__chePage }, '*');
+        break;
+      case 'inited-player': // the video itself is still loading: time to go to full screen
+        tell({ player: true });
+        break;
+      case 'inited': // it knows what comes before and after this episode
+        if ('tracks' in payload) last = !(payload.tracks && payload.tracks.next);
+        break;
+      case 'new_track':
+        if (payload.trackDescription) window.__chePage = new URL(payload.trackDescription.canonicalUrl, window.__chePage).href;
+        break;
+      case 'ended':
+        if (last) tell({ over: true });
+        break;
+      case 'error':
+        tell({ note: 'the player reports error ' + payload.code + ' ' + payload.type });
+        if (payload.code === 102 && payload.track_id) tell({ blocked: video.split('/')[0] + '/' + payload.track_id });
+    }
+  });
+
+  frame.src = 'https://odysseus.ctc.ru/player/' + video + '?autoplay=1' + (/^\d+$/.test(at) ? '&startAt=' + at : '');
+  document.body.appendChild(frame);
+})();
+</script>
+</body>
+</html>

@@ -95,6 +95,20 @@
   function on(name, fn) {
     document.addEventListener(name, function (e) { if (e.target.tagName === 'VIDEO') fn(e.target); }, true);
   }
+
+  // The player loads the beginning of a video before it goes to the place it was told to begin at (startAt, only
+  // from player.html). If the place is known before there is anything of the video, it loads only what is there.
+  // It still goes there afterwards and would load the same again, if it heard of that.
+  var place = episode && +new URLSearchParams(location.search).get('startAt') || 0, placed = null;
+  on('loadstart', function (v) {
+    if (!place || v.readyState > 0 || !/^blob:/.test(v.currentSrc)) return; // the player tests with a tiny video first
+    v.currentTime = place;
+    placed = v;
+  });
+  window.addEventListener('seeking', function (e) {
+    if (e.target === placed && Math.abs(placed.currentTime - place) < 1) e.stopImmediatePropagation();
+  }, true);
+  on('playing', function (v) { if (v === placed) { place = 0; placed = null; } }); // the next one begins at its beginning
   on('playing', started);
   on('emptied', function (v) { if (v === current) follow(); });
   on('pause', function (v) { if (Date.now() - chosen < 3000) note('paused ' + (Date.now() - chosen) + ' ms after the press'); });
@@ -112,11 +126,13 @@
   // pausing it. Presses on the player's small buttons still reach the player.
   // When the app itself presses the player, nav.js announces it. Then the video is meant and not
   // the button that happens to be in the middle, also while the video is still loading.
-  var enlarge = false, announced = 0, chosen = 0;
+  // An early press comes before there is anything of the video and only means full screen.
+  var enlarge = false, announced = 0, chosen = 0, early = false;
   window.addEventListener('message', function (e) {
     if (!e.data || e.data.cheTv !== 'enlarge') return;
     e.stopImmediatePropagation();
     announced = Date.now();
+    early = !!e.data.early;
     window.cheTv.postMessage(JSON.stringify({ ready: true }));
   }, true);
 
@@ -141,7 +157,7 @@
           note('press' + (meant ? ' from the app' : '') + ' on ' + e.target.tagName + ', video ' + (!main ? 'none' : (main === current ? '' : 'not started, ')
             + (main.paused ? 'paused' : 'running') + (main.muted ? ', muted' : '') + ', ready ' + main.readyState + ', ' + main.duration + ' s'));
         }
-        if (possible && meant) {
+        if (meant && (possible || early)) { // an early one never reaches the player
           enlarge = true;
         } else if (possible && !main.paused && e.target.getBoundingClientRect) {
           var v = main.getBoundingClientRect(), t = e.target.getBoundingClientRect();
@@ -155,6 +171,7 @@
         e.preventDefault();
         enlarge = false;
         announced = 0;
+        if (early) { goFullscreen(); return; }
         chosen = Date.now();
         var video = mainVideo();
         if (!video) return;

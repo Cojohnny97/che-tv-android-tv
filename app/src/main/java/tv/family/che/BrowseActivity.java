@@ -26,12 +26,15 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.io.File;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Queue;
 import java.util.Set;
 import java.util.concurrent.Future;
+import java.util.function.Function;
 
 /**
  * What the start screen, the schedule and the lists of shows and episodes have in common: buttons at the
@@ -52,6 +55,8 @@ abstract class BrowseActivity extends Activity {
     static final int BUTTON_HEIGHT = 42;
     /** With many pictures: which ones are loaded, seen from the selected one, and how many stay in memory. */
     private static final int BEFORE = 5, AFTER = 8, ROWS_BEFORE = 1, ROWS_AFTER = 2, MAX_PICTURES = 70;
+    /** So many rows can be seen before anything is pressed, and so many videos are built in one go. */
+    private static final int ROWS_SEEN = 3, AT_ONCE = 5;
 
     private float dp;
     Hero hero;
@@ -61,6 +66,11 @@ abstract class BrowseActivity extends Activity {
     private Rows rows;
     private List<List<View>> all;
     private final List<Shelf> shelves = new ArrayList<>();
+    /** The one with the selected video. */
+    private Shelf current;
+    /** What is still missing below and beside the screen. One after the other, so that no key has to wait for long. */
+    private final Queue<Runnable> later = new ArrayDeque<>();
+    private final Runnable buildNext = this::buildNext;
     /** The cards with a picture, the longest unused first; only with many pictures. */
     private final Set<Card> loaded = new LinkedHashSet<>();
     /** What is grey while something is loading, and the wave that runs over it. */
@@ -129,6 +139,18 @@ abstract class BrowseActivity extends Activity {
         if (wave != null) wave.resume();
     }
 
+    @Override protected void onResume() {
+        super.onResume();
+        WarmUp.soon(this);
+    }
+
+    /** A video may be starting, which needs the processor. Whoever comes back gets the rows built again. */
+    @Override protected void onPause() {
+        stopBuilding();
+        WarmUp.cancel();
+        super.onPause();
+    }
+
     @Override protected void onStop() {
         if (wave != null) wave.pause();
         hero.clear();
@@ -139,10 +161,13 @@ abstract class BrowseActivity extends Activity {
 
     @Override public void onTrimMemory(int level) {
         super.onTrimMemory(level);
-        if (level >= TRIM_MEMORY_UI_HIDDEN) Pictures.forget(); // another app needs the memory
+        if (level < TRIM_MEMORY_UI_HIDDEN) return;
+        Pictures.forget(); // another app needs the memory
+        WarmUp.release();
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
+        WarmUp.soon(this);
         return !(this instanceof HomeActivity) && HomeActivity.isCalled(this, e) || super.dispatchKeyEvent(e);
     }
 
@@ -152,6 +177,8 @@ abstract class BrowseActivity extends Activity {
     void clear() {
         if (wave != null) wave.cancel();
         wave = null;
+        stopBuilding();
+        current = null;
         int button = selectedButton; // removing the selected view selects the first button for a moment
         page.removeAllViews();
         buttons.removeAllViews();
@@ -226,6 +253,7 @@ abstract class BrowseActivity extends Activity {
     /** The button that was selected last. */
     View lastButton() { return all.get(0).get(Math.min(selectedButton, all.get(0).size() - 1)); }
 
+    /** Selects a view. Everything it takes to get to it has to be there. */
     void show(View focus) {
         for (int row = 0; row < all.size(); row++) connect(row, 0);
         // When the app opens, Android chooses again once the page is visible.
@@ -233,32 +261,75 @@ abstract class BrowseActivity extends Activity {
         focus.requestFocus();
     }
 
+    /** Builds the rows as far as they can be seen if the one with this number is selected, and the others later. */
+    void build(List<Runnable> rows, int selected) {
+        int now = Math.min(rows.size(), Math.max(0, selected) + ROWS_SEEN);
+        for (Runnable row : rows.subList(0, now)) row.run();
+        for (Runnable row : rows.subList(now, rows.size())) later(row);
+    }
+
+    void later(Runnable work) {
+        later.add(work);
+        if (later.size() == 1) page.post(buildNext);
+    }
+
+    private void buildNext() {
+        int before = all.size();
+        Runnable work = later.peek();
+        if (work == null) return;
+        work.run();
+        later.poll();
+        for (int row = before; row < all.size(); row++) connect(row, 0);
+        if (all.size() > before && current != null && shelves.indexOf(current) + ROWS_AFTER >= shelves.size() - 1) loadPictures(current);
+        if (!later.isEmpty()) page.post(buildNext);
+    }
+
+    private void stopBuilding() {
+        later.clear();
+        page.removeCallbacks(buildNext);
+    }
+
     /**
      * Left and right stay in the row; up and down go to what was selected last in the next one, or in a
      * list with columns to what is above or below. Begins at a certain card if the row has become longer.
      */
     private void connect(int r, int from) {
-        List<View> row = all.get(r), above = r == 0 ? null : all.get(r - 1);
-        List<View> below = r == all.size() - 1 ? null : all.get(r + 1);
-        boolean columnsAbove = isInColumns(r) && isInColumns(r - 1), columnsBelow = isInColumns(r) && isInColumns(r + 1);
+        List<View> row = all.get(r);
         for (int i = from; i < row.size(); i++) {
             View card = row.get(i), before = row.get(Math.max(i - 1, 0));
             card.setNextFocusLeftId(before.getId());
             before.setNextFocusRightId(card.getId());
             card.setNextFocusRightId(card.getId());
-            card.setNextFocusUpId(above == null ? card.getId() : columnsAbove ? above.get(Math.min(i, above.size() - 1)).getId()
-                    : i > 0 ? before.getNextFocusUpId() : above.get(0).getId());
-            card.setNextFocusDownId(below == null ? card.getId() : columnsBelow ? below.get(Math.min(i, below.size() - 1)).getId()
-                    : i > 0 ? before.getNextFocusDownId() : below.get(0).getId());
+            card.setNextFocusUpId(card.getId());
+            card.setNextFocusDownId(card.getId());
             View.OnFocusChangeListener look = card.getOnFocusChangeListener();
             card.setOnFocusChangeListener((v, focused) -> {
                 look.onFocusChange(v, focused);
                 if (!focused) return;
-                if (above != null && !columnsAbove) for (View other : above) other.setNextFocusDownId(v.getId());
-                if (below != null && !columnsBelow) for (View other : below) other.setNextFocusUpId(v.getId());
+                if (r > 0 && !isStraight(r)) for (View other : all.get(r - 1)) other.setNextFocusDownId(v.getId());
+                if (r + 1 < all.size() && !isStraight(r + 1)) for (View other : all.get(r + 1)) other.setNextFocusUpId(v.getId());
             });
         }
+        if (r > 0) link(r);
+        if (r + 1 < all.size()) link(r + 1);
     }
+
+    /** The ways between a row and the one above it. */
+    private void link(int r) {
+        List<View> above = all.get(r - 1), below = all.get(r);
+        boolean straight = isStraight(r);
+        for (int i = 0; i < above.size(); i++) {
+            above.get(i).setNextFocusDownId(below.get(Math.min(straight ? i : last(r), below.size() - 1)).getId());
+        }
+        for (int i = 0; i < below.size(); i++) {
+            below.get(i).setNextFocusUpId(above.get(Math.min(straight ? i : last(r - 1), above.size() - 1)).getId());
+        }
+    }
+
+    private int last(int row) { return row == 0 ? selectedButton : shelves.get(row - 1).last; }
+
+    /** Both this row and the one above it belong to a list with columns. */
+    private boolean isStraight(int row) { return isInColumns(row) && isInColumns(row - 1); }
 
     private boolean isInColumns(int row) { return row > 0 && row <= shelves.size() && shelves.get(row - 1).columns; }
 
@@ -281,7 +352,7 @@ abstract class BrowseActivity extends Activity {
         TextView view = button(this, label, 17, action);
         view.setId(View.generateViewId());
         view.setCompoundDrawablesRelativeWithIntrinsicBounds(icon, 0, 0, 0);
-        view.setCompoundDrawablePadding(px(9));
+        if (!label.isEmpty()) view.setCompoundDrawablePadding(px(9));
         view.setCompoundDrawableTintList(view.getTextColors());
         view.setOnFocusChangeListener((v, focused) -> {
             grow(v, focused);
@@ -402,12 +473,17 @@ abstract class BrowseActivity extends Activity {
             card.shelf = this;
         }
 
-        /** More videos at the end, while the others are already on the screen. */
-        void addLater(List<Card> more) {
-            int before = cards.size();
-            for (Card card : more) add(card);
-            connect(row, before);
-            if (cards.get(last).isFocused()) loadPictures(this);
+        /** More videos at the end, a few at a time, while the others are already on the screen. */
+        <T> void addLater(List<T> more, Function<T, Card> build) {
+            for (int from = 0; from < more.size(); from += AT_ONCE) {
+                List<T> some = more.subList(from, Math.min(more.size(), from + AT_ONCE));
+                later(() -> {
+                    int before = cards.size();
+                    for (T one : some) add(build.apply(one));
+                    connect(row, before);
+                    if (this == current) loadPictures(this);
+                });
+            }
         }
 
         /** The rows are still there, not built anew in the meantime. */
@@ -418,6 +494,7 @@ abstract class BrowseActivity extends Activity {
             if (smoothly) rows.smoothScrollTo(0, top.getTop()); else rows.scrollTo(0, top.getTop());
             sideways.reveal(card);
             last = cards.indexOf(card);
+            current = this;
             loadPictures(this);
             Runnable action = reached;
             reached = null;

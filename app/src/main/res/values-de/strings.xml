@@ -2,6 +2,9 @@
 <resources>
     <string name="version">Version %1$s (%2$d)</string>
     <string name="other_language">Русский</string>
+    <string name="settings">Einstellungen</string>
+    <string name="new_version">Neue Version: eigene Listen, Videos starten direkt</string>
+    <string name="old_version">Alte Version: Seiten der Website, wie bisher</string>
     <string name="open_shows">Alle Shows</string>
     <string name="open_schedule">Live</string>
     <string name="recent_empty">Hier erscheinen die Videos, die du angesehen hast</string>

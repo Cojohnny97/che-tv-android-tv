@@ -6,6 +6,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Looper;
 import android.view.KeyEvent;
 import android.view.View;
@@ -22,6 +23,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
 import org.robolectric.Shadows;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
@@ -78,8 +80,15 @@ public class ProgramTest {
 
     private String opened() {
         String url = Shadows.shadowOf(web).getLastLoadedUrl();
-        return url == null ? null : url.replaceAll(".*#chetv=843/", "");
+        if (url == null) return null;
+        String video = Uri.parse(url).getQueryParameter("video");
+        return video != null ? video.replace("843/", "") : url.replaceAll(".*#chetv=843/", "");
     }
+
+    /** The place the player was told to begin at, in seconds. */
+    private int begins() { return Integer.parseInt(Uri.parse(Shadows.shadowOf(web).getLastLoadedUrl()).getQueryParameter("at")); }
+
+    private boolean onSite() { return Shadows.shadowOf(web).getLastLoadedUrl().contains("#chetv="); }
 
     private void fullscreen() { web.getWebChromeClient().onShowCustomView(new FrameLayout(activity), () -> { }); }
 
@@ -141,6 +150,46 @@ public class ProgramTest {
         assertFalse(covered());
         assertEquals("Улетное видео – 67 выпуск", ReflectionHelpers.<android.widget.TextView>getField(activity, "title").getText().toString());
         assertTrue("not in the list on the start screen", new History(activity).list().isEmpty());
+    }
+
+    @Test public void thePlayerBeginsAtTheRightPlace() throws Exception {
+        open();
+        assertFalse(onSite());
+        assertTrue("" + begins(), Math.abs(begins() - 600) < 5);
+        play("67", "playing", begins(), 1200);
+        assertTrue("full screen", Shadows.shadowOf(web).getLastEvaluatedJavascript().contains("'player'"));
+        fullscreen();
+        play("67", "playing", begins() + 1, 1200);
+        idle(500);
+        assertFalse(covered());
+        assertFalse("no jump, which would take time: " + sent, sent.toString().contains("seek"));
+        play("67", "ended", 1200, 1200);
+        loaded("1007");
+        assertEquals("the next one from its beginning", 0, begins());
+    }
+
+    @Test public void theOldVersionTakesTheSitesPage() throws Exception {
+        RuntimeEnvironment.getApplication().getSharedPreferences("settings", 0).edit().putBoolean("oldVersion", true).commit();
+        open();
+        assertTrue(onSite());
+        idle(46_000);
+        loaded("1007");
+        assertTrue(onSite());
+    }
+
+    @Test public void withoutThePlayerItIsTheSitesPage() throws Exception {
+        open();
+        idle(46_000);
+        assertEquals("the same one again", "67", opened());
+        assertTrue("with everything around the player", onSite());
+        assertTrue(covered());
+        play("67", "playing", 1, 1200);
+        assertTrue(sent.toString(), sent.toString().contains("seek:"));
+        fullscreen();
+        play("67", "playing", 600, 1200);
+        play("67", "ended", 1200, 1200);
+        loaded("1007");
+        assertTrue("and stays that way", onSite());
     }
 
     @Test public void theNextOneFollowsByItself() throws Exception {
@@ -326,6 +375,8 @@ public class ProgramTest {
 
     @Test public void whatDoesNotStartIsLeftOutUntilItIsTooMuch() throws Exception {
         open();
+        idle(46_000);
+        assertTrue("first the site's page is tried", onSite());
         idle(46_000);
         loaded("1007");
         idle(46_000);

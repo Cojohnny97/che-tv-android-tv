@@ -2,12 +2,14 @@ package tv.family.che;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.view.KeyEvent;
 import android.view.View;
+import android.widget.LinearLayout;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -19,10 +21,9 @@ import java.util.Map;
  * row; the selected video is shown large above them.
  */
 public final class HomeActivity extends BrowseActivity {
-    private static final long CHECK_EVERY_MS = 6 * 3_600_000, HOLD_BACK_MS = 700;
-
-    /** Own lists of the shows and episodes, and videos start without the site being seen. So far only in the beta. */
-    static boolean direct = BuildConfig.DIRECT;
+    private static final long CHECK_EVERY_MS = 6 * 3_600_000;
+    /** Longer than Android's long press, so that a slow press of Back still goes only one page back. */
+    private static final long HOLD_BACK_MS = 700;
 
     private History history;
     private Updater.Version update;
@@ -51,6 +52,14 @@ public final class HomeActivity extends BrowseActivity {
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
         from.finish();
         return true;
+    }
+
+    /**
+     * The app's own lists of the shows and episodes, and videos start without the site being seen. Whoever has
+     * chosen the old version in the settings gets the site's pages instead, as up to version 2.5.
+     */
+    static boolean isDirect(Context context) {
+        return !context.getSharedPreferences("settings", MODE_PRIVATE).getBoolean("oldVersion", false);
     }
 
     /** For questions on the phone: which version is on this TV? */
@@ -121,11 +130,14 @@ public final class HomeActivity extends BrowseActivity {
         String last = selected; // removing the selected video selects a button for a moment
         clear();
         button(buttons, getString(R.string.open_shows), R.drawable.ic_shows, () -> {
-            if (direct) startActivity(new Intent(this, ShowsActivity.class)); else watch(null);
+            if (isDirect(this)) startActivity(new Intent(this, ShowsActivity.class)); else watch(null);
         });
         button(buttons, getString(R.string.open_schedule), R.drawable.ic_schedule,
                 () -> startActivity(new Intent(this, GuideActivity.class)));
         if (update != null) button(buttons, getString(R.string.update_button, update.name), 0, this::offerUpdate);
+        View options = button(corner, "", R.drawable.ic_settings, this::showSettings);
+        options.setContentDescription(getString(R.string.settings));
+        ((LinearLayout.LayoutParams) options.getLayoutParams()).rightMargin = px(12);
         View language = button(corner, getString(R.string.other_language), R.drawable.ic_language, this::changeLanguage);
 
         // The show watched last comes first, and so does the episode within the show.
@@ -135,20 +147,27 @@ public final class HomeActivity extends BrowseActivity {
         }
         if (shows.isEmpty()) hero.message(getString(R.string.recent_empty));
 
-        View focus = null, first = null;
+        View[] focus = { null, null };
+        List<Runnable> rows = new ArrayList<>();
+        int selectedRow = 0;
         for (Map.Entry<String, List<History.Entry>> show : shows.entrySet()) {
-            Shelf shelf = new Shelf(show.getKey());
-            for (History.Entry entry : show.getValue()) {
-                View card = card(entry, shelf);
-                if (first == null) first = card;
-                if (entry.id.equals(last)) focus = card;
-            }
+            for (History.Entry entry : show.getValue()) if (entry.id.equals(last)) selectedRow = rows.size();
+            rows.add(() -> {
+                Shelf shelf = new Shelf(show.getKey());
+                for (History.Entry entry : show.getValue()) {
+                    View card = card(entry, shelf);
+                    if (focus[1] == null) focus[1] = card;
+                    if (entry.id.equals(last)) focus[0] = card;
+                }
+            });
         }
-        if (languageChanged) focus = language;
+        build(rows, selectedRow);
+        View first = focus[1];
+        if (languageChanged) focus[0] = language;
         languageChanged = false;
         // Without a last selection it is the video watched last: one press continues it.
-        if (focus == null) focus = last == null || first == null ? lastButton() : first;
-        show(focus);
+        if (focus[0] == null) focus[0] = last == null || first == null ? lastButton() : first;
+        show(focus[0]);
         if (selected == null && first != null) {
             History.Entry latest = history.list().get(0);
             hero.select(latest, history.thumbnail(latest.id));
@@ -162,7 +181,7 @@ public final class HomeActivity extends BrowseActivity {
         });
         card.progress(Hero.part(entry));
         card.setOnClickListener(v -> {
-            if (direct) WatchActivity.watch(this, entry, history.thumbnail(entry.id)); else watch(entry.address());
+            if (isDirect(this)) WatchActivity.watch(this, entry, history.thumbnail(entry.id)); else watch(entry.address());
         });
         card.setOnLongClickListener(v -> {
             AlertDialog.Builder question = new AlertDialog.Builder(this)
@@ -173,13 +192,26 @@ public final class HomeActivity extends BrowseActivity {
                         showEntries();
                     })
                     .setNegativeButton(R.string.cancel, null);
-            if (direct) question.setNeutralButton(R.string.all_episodes, (dialog, which) ->
+            if (isDirect(this)) question.setNeutralButton(R.string.all_episodes, (dialog, which) ->
                     ShowActivity.open(this, Shows.pageOf(entry.page), entry.show, entry.image));
             question.show();
             return true;
         });
         shelf.add(card);
         return card;
+    }
+
+    /** Whoever does not get along with the new version can go back to the site's pages. */
+    private void showSettings() {
+        String[] versions = { getString(R.string.new_version), getString(R.string.old_version) };
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.settings)
+                .setSingleChoiceItems(versions, isDirect(this) ? 0 : 1, (dialog, which) -> {
+                    getSharedPreferences("settings", MODE_PRIVATE).edit().putBoolean("oldVersion", which == 1).apply();
+                    dialog.dismiss();
+                    showEntries();
+                })
+                .show();
     }
 
     private void changeLanguage() {

@@ -35,9 +35,8 @@ import java.util.Locale;
  */
 public final class StartTest extends Activity {
     enum Way {
-        BEFORE("as in version 2.0"),
-        NOW("as now"),
-        NO_PICTURES("without pictures and fonts");
+        SITE("the site's page"),
+        PLAYER("only the player");
 
         final String label;
         Way(String label) { this.label = label; }
@@ -50,7 +49,7 @@ public final class StartTest extends Activity {
         String problem = "";
     }
 
-    static final int ROUNDS = 6;
+    static final int ROUNDS = 8;
     private static final long GIVE_UP_MS = 40_000, STEADY_MS = 1500, PAUSE_MS = 1500;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -94,10 +93,10 @@ public final class StartTest extends Activity {
     /** One run to warm up, then every way once per round, each time in another order. */
     static List<Way> order() {
         List<Way> order = new ArrayList<>();
-        order.add(Way.BEFORE);
+        order.add(Way.SITE);
         Way[] ways = Way.values();
         for (int round = 0; round < ROUNDS; round++) {
-            for (int i = 0; i < ways.length; i++) order.add(ways[(i + round * 2) % ways.length]);
+            for (int i = 0; i < ways.length; i++) order.add(ways[(i + round) % ways.length]);
         }
         return order;
     }
@@ -116,8 +115,9 @@ public final class StartTest extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 note(now, request.getUrl());
-                if (request.isForMainFrame()) return null;
-                return isLeftOut(now.way, request.getUrl()) ? AdBlocker.nothing() : pictures.answer(request.getUrl());
+                if (request.isForMainFrame()) return PlayerPage.isMeant(request.getUrl()) ? PlayerPage.answer(StartTest.this) : null;
+                boolean leftOut = AdBlocker.isAd(request.getUrl()) || AdBlocker.isTracker(request.getUrl());
+                return leftOut ? AdBlocker.nothing() : pictures.answer(request.getUrl());
             }
             @Override public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
                 if (view == web) finishRun("the page crashed");
@@ -134,15 +134,8 @@ public final class StartTest extends Activity {
         run = now;
         started = SystemClock.elapsedRealtime();
         handler.postDelayed(giveUp, GIVE_UP_MS);
-        if (now.way == Way.NOW) pictures.hold(web);
-        web.loadUrl(video.address());
-    }
-
-    static boolean isLeftOut(Way way, Uri uri) {
-        if (AdBlocker.isAd(uri)) return true;
-        if (way == Way.BEFORE) return false;
-        if (AdBlocker.isTracker(uri)) return true;
-        return way == Way.NO_PICTURES && (AdBlocker.isPicture(uri) || String.valueOf(uri.getHost()).endsWith("typekit.net"));
+        pictures.hold(web);
+        web.loadUrl(now.way == Way.SITE ? video.address() : PlayerPage.address(video.id, video.page, video.positionMs));
     }
 
     /** Called from the WebView's background threads. */
